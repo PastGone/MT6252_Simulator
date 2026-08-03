@@ -1,13 +1,6 @@
-void my_memcpy(void *dest, void *src, int size);
+#include <string.h>
+#include "defined.h"
 
-void my_memset(void *dest, char value, int len);
-u8 my_mem_compare(u8 *src, u8 *dest, u32 len);
-
-/**
- * @brief 内存拷贝
- * @param dest 目标地址
- * @param src 源地址
- */
 void my_memcpy(void *dest, void *src, int len)
 {
     memcpy(dest, src, len);

@@ -5,31 +5,47 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-#include "../Lib/sdl2-2.0.10/include/SDL2/SDL.h"
-#include "../Lib/unicorn-2.0.1-min/unicorn/unicorn.h"
-#include <pthread.h>
-#include "typedef.h"
-#include "defined.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
+// #include "../Lib/sdl2-2.0.10/include/SDL2/SDL.h"
+// #include "../Lib/unicorn-2.0.1-min/unicorn/unicorn.h"
 #include "config.h"
+#include "defined.h"
+#include "typedef.h"
+#include <SDL2/SDL.h>
+#include <pthread.h>
+#include <unicorn/unicorn.h>
 
-typedef struct vm_event_
-{
-    u32 event;
-    u32 r0;
-    u32 r1;
+// 跨平台毫秒级墙钟计时器
+// Windows 的 clock() 返回毫秒(CLOCKS_PER_SEC=1000)，但 Linux 的 clock() 返回
+// 微秒(CLOCKS_PER_SEC=1000000)且测的是CPU时间而非墙钟时间。统一用墙钟毫秒。
+static inline u32 get_tick_ms(void) {
+#ifdef _WIN32
+  return (u32)clock();
+#else
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (u32)(ts.tv_sec * 1000ULL + ts.tv_nsec / 1000000ULL);
+#endif
+}
+
+typedef struct vm_event_ {
+  u32 event;
+  u32 r0;
+  u32 r1;
 } vm_event;
 
-typedef struct VM_DMA_CONFIG_
-{
-    int control;
-    DMA_MASTER_CHANEL chanel;
-    DMA_DATA_DIRECTION direction;
-    DMA_DATA_BYTE_ALIGN align;
-    int data_addr;
-    int transfer_count;
-    int config_finish;
-    int transfer_end_interrupt_enable;
-    u8 cacheBuffer[4096];
+typedef struct VM_DMA_CONFIG_ {
+  int control;
+  DMA_MASTER_CHANEL chanel;
+  DMA_DATA_DIRECTION direction;
+  DMA_DATA_BYTE_ALIGN align;
+  int data_addr;
+  int transfer_count;
+  int config_finish;
+  int transfer_end_interrupt_enable;
+  u8 cacheBuffer[4096];
 } VM_DMA_CONFIG;
 
 VM_DMA_CONFIG vm_dma_msdc_config;
@@ -42,29 +58,28 @@ u32 changeTmp2 = 0;
 u32 changeTmp3 = 0;
 static uc_engine *MTK;
 
-typedef struct VM_SIM_DEV_
-{
-    SIM_DEV_EVENT event;
-    bool irq_start;
-    u8 is_rst;
-    u8 rx_finish;
-    SIM_IRQ_CHANNEL irq_channel;
-    u32 irq_enable;
-    u32 control;
+typedef struct VM_SIM_DEV_ {
+  SIM_DEV_EVENT event;
+  bool irq_start;
+  u8 is_rst;
+  u8 rx_finish;
+  SIM_IRQ_CHANNEL irq_channel;
+  u32 irq_enable;
+  u32 control;
 
-    u8 rx_buffer[1024]; // 1kb txBuffer缓存
-    u8 rx_remain_count;
-    // 接收字节下标
-    u8 rx_buffer_index;
-    // 本次命令接收字节下标
-    u32 rx_current_index;
+  u8 rx_buffer[1024]; // 1kb txBuffer缓存
+  u8 rx_remain_count;
+  // 接收字节下标
+  u8 rx_buffer_index;
+  // 本次命令接收字节下标
+  u32 rx_current_index;
 
-    u8 tx_buffer[1024]; // 1kb txBuffer缓存
-    u8 tx_buffer_index;
-    u8 T0RxData[512];
-    u32 t0_tx_count;
-    u32 rx_trigger_count;
-    u32 tx_trigger_count;
+  u8 tx_buffer[1024]; // 1kb txBuffer缓存
+  u8 tx_buffer_index;
+  u8 T0RxData[512];
+  u32 t0_tx_count;
+  u32 rx_trigger_count;
+  u32 tx_trigger_count;
 } VM_SIM_DEV;
 
 VM_SIM_DEV vm_sim1_dev;
@@ -76,21 +91,32 @@ u32 debugRamAddress = 0;
 void SIM_TIDE_HANDLE(VM_SIM_DEV *sim_dev, u8 sim_num, int64_t value);
 void SIM_IRQ_HANDLE(VM_SIM_DEV *sim_dev, u8 sim_num, int64_t value);
 void SIM_BASE_HANDLE(VM_SIM_DEV *sim_dev, u8 sim_num, int64_t value);
-void SIM_DATA_HANDLE(VM_SIM_DEV *sim_dev, u8 sim_num, u8 isWrite, int64_t value);
-void handle_sim_tx_cmd(VM_SIM_DEV *sim_dev, u8 sim_num, u32 data_count, u32 dma_data_addr);
-void handle_sim_rx_cmd(VM_SIM_DEV *sim_dev, u8 sim_num, u32 data_count, u32 dma_data_addr);
+void SIM_DATA_HANDLE(VM_SIM_DEV *sim_dev, u8 sim_num, u8 isWrite,
+                     int64_t value);
+void handle_sim_tx_cmd(VM_SIM_DEV *sim_dev, u8 sim_num, u32 data_count,
+                       u32 dma_data_addr);
+void handle_sim_rx_cmd(VM_SIM_DEV *sim_dev, u8 sim_num, u32 data_count,
+                       u32 dma_data_addr);
 
 u8 SIM_ATR_RSP_DATA[] = {0x3b, 0x00, 1, 2, 3, 4, 5, 6};
-// u8 SIM_ATR_RSP_DATA[] = {0x3B, 0x9F, 0x94, 0x80, 0x1F, 0xC7, 0x80, 0x31, 0xE0, 0x73, 0xFE, 0x21, 0x13, 0x57, 0x58, 0x48, 0x55, 0x53, 0x49, 0x4D, 0x01, 0xF9};
+// u8 SIM_ATR_RSP_DATA[] = {0x3B, 0x9F, 0x94, 0x80, 0x1F, 0xC7, 0x80, 0x31,
+// 0xE0, 0x73, 0xFE, 0x21, 0x13, 0x57, 0x58, 0x48, 0x55, 0x53, 0x49, 0x4D, 0x01,
+// 0xF9};
 //  9f表示存在历史字符，且长度为15
-//  TS=3B T0=9F TA1=94 TD1=80 TD2=1F TA3=C7(时钟停止休止符：无优先 级别指示符：A、B、和C) TCK=F9 Protocal=TO AtrBinarySize=22 AtrHistorySize=15 AtrHistorySize=8031E073FE21135758485553494D01
+//  TS=3B T0=9F TA1=94 TD1=80 TD2=1F TA3=C7(时钟停止休止符：无优先
+//  级别指示符：A、B、和C) TCK=F9 Protocal=TO AtrBinarySize=22 AtrHistorySize=15
+//  AtrHistorySize=8031E073FE21135758485553494D01
 u8 SIM_CMD_SELECT[] = {0xa0, 0xa4, 0x00, 0x00, 0x02};     // 选择文件命令
 u8 SIM_CMD_GET_RESPONSE[] = {0xa0, 0xc0, 0x0, 0x0, 0x16}; // 读取响应命令
 
 // select df.gsm
 u8 SIM_CMD_SELECT_DF_GSM[] = {0x7f, 0x20};
-// u8 SIM_RSP_SF_7F20[] = {0x62, 0x1E, 0x82, 0x02, 0x38, 0x02, 0x83, 0x02, 0x7F, 0x20, 0xA5, 0x07, 0x80, 0x01, 0x00, 0x83, 0x02, 0x6F, 0x38, 0xC6, 0x08, 0x01, 0x01, 0x03, 0x03, 0x00, 0x00, 0x00};
-u8 SIM_RSP_SF_7F20[] = {0xA0, 0xC0, 0x32, 0x32, 0x0F, 0x32, 0x32, 0x32, 0x08, 0x2F, 0x05, 0x04, 0x34, 0x01, 0xFF, 0x55, 0x01, 0x02, 0x32, 0x32, 0x90, 0x32};
+// u8 SIM_RSP_SF_7F20[] = {0x62, 0x1E, 0x82, 0x02, 0x38, 0x02, 0x83, 0x02, 0x7F,
+// 0x20, 0xA5, 0x07, 0x80, 0x01, 0x00, 0x83, 0x02, 0x6F, 0x38, 0xC6, 0x08, 0x01,
+// 0x01, 0x03, 0x03, 0x00, 0x00, 0x00};
+u8 SIM_RSP_SF_7F20[] = {0xA0, 0xC0, 0x32, 0x32, 0x0F, 0x32, 0x32, 0x32,
+                        0x08, 0x2F, 0x05, 0x04, 0x34, 0x01, 0xFF, 0x55,
+                        0x01, 0x02, 0x32, 0x32, 0x90, 0x32};
 
 u32 lastSIM_DMA_ADDR = 0;
 /**
@@ -100,10 +126,15 @@ u32 lastSIM_DMA_ADDR = 0;
  */
 char *getRealMemPtr(u32 ptr);
 void SimulatePressKey(u8, u8);
-void RunArmProgram(void *);
-void hookBlockCallBack(uc_engine *uc, uint64_t address, uint32_t size, void *user_data);
-void hookCodeCallBack(uc_engine *uc, uint64_t address, uint32_t size, void *user_data);
-void hookRamCallBack(uc_engine *uc, uc_mem_type type, uint64_t address, uint32_t size, int64_t value, u32 data);
+void *RunArmProgram(void *);
+void hookBlockCallBack(uc_engine *uc, uint64_t address, uint32_t size,
+                       void *user_data);
+void hookCodeCallBack(uc_engine *uc, uint64_t address, uint32_t size,
+                      void *user_data);
+void hookRamCallBack(uc_engine *uc, uc_mem_type type, uint64_t address,
+                     uint32_t size, int64_t value, u32 data);
+bool hookUnmappedMem(uc_engine *uc, uc_mem_type type, uint64_t address,
+                     int size, int64_t value, void *user_data);
 void onCPRSChange(uc_engine *uc, uint64_t address, uint32_t size, u32 data);
 void SaveCpuContext(u32 *stackPtr, u32 backAddr);
 void RestoreCpuContext(u32 *stackPtr);
@@ -120,4 +151,5 @@ void dumpMemoryToFile(char *filename, u32 virt_addr, int size);
 void EnqueueVMEvent(u32 event, u32 r0, u32 r1);
 vm_event *DequeueVMEvent();
 void dumpCpuInfo();
-void hookRamCallBack(uc_engine *uc, uc_mem_type type, uint64_t address, uint32_t size, int64_t value, u32 data);
+void hookRamCallBack(uc_engine *uc, uc_mem_type type, uint64_t address,
+                     uint32_t size, int64_t value, u32 data);
