@@ -6,7 +6,7 @@
 
 set -e
 
-OUTPUT="${1:-bin/Rom/fat32.img}"
+OUTPUT="${1:-Rom/fat32.img}"
 OUTPUT_DIR="$(dirname "$OUTPUT")"
 
 # 确保输出目录存在
