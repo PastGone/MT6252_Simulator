@@ -31,11 +31,11 @@
 # 编译
 
 - 命令行执行 `xmake build` 即可编译（Windows 可用 MinGW/MSVC 环境，Linux 直接执行）
-- 或直接 `xmake run`：一键编译、自动生成缺失的 SD 卡镜像并启动
+- 或直接 `xmake run`：一键编译并启动；若 `Rom/fat32.img` 缺失，Linux/macOS 会自动生成（调 `create_sd_img.sh`），Windows 则提示手动以管理员运行 `创建SD卡文件系统.bat` 生成
 
 # 说明
 
-- `Rom/` 目录下的 `08000000.bin` 为手机固件导出文件，`fat32.img` 为 SD 卡镜像文件（需手动点击 bat 生成并移动到 `Rom/` 目录下）。
+- `Rom/` 目录下的 `08000000.bin` 为手机固件导出文件，`fat32.img` 为 SD 卡镜像文件。SD 镜像一般无需手动处理：Linux/macOS 下 `xmake run` 发现缺失会自动生成；Windows 下缺失则提示手动生成，双击 `创建SD卡文件系统.bat` 即可（**需以管理员身份运行**，纯内置 `diskpart`+PowerShell、**零安装**，产出 MBR+FAT32 裸镜像到 `Rom/fat32.img`）。
 
 # 资源路径解析与打包发布
 
