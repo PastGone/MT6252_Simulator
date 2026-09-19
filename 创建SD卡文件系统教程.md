@@ -1,4 +1,4 @@
-- 双击bat生成512MB的fat32.img文件
-- 使用DiskGenius打开虚拟磁盘文件fat32.img，并新建一个Fat32分区，分区表MBR类型，并进行格式化操作
-- 将fat32.img文件放入bin\Rom目录
+- 双击 bat 生成 512MB 的 fat32.img 文件（默认输出到项目根 `Rom/fat32.img`；在 MSYS2/MinGW 环境下会自动完成 MBR+FAT32 分区与格式化，对标 create_sd_img.sh）
+- 若环境缺少 fdisk / mkfs.fat / dd（未安装 dosfstools、util-linux），则需用 DiskGenius 打开虚拟磁盘文件 fat32.img，新建一个 Fat32 分区（分区表 MBR 类型）并格式化
+- 将 fat32.img 文件放入项目根的 `Rom/` 目录（与可执行文件同级的 `Rom/` 也可被自动找到）
 - 运行main.exe，正常情况下打开文件管理可以看到SD已挂载

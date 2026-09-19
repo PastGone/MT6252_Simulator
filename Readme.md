@@ -26,16 +26,33 @@
 
 # 编译环境
 
-- mingw32
+- 需安装 xmake（https://xmake.io ）；SDL2 / Unicorn 等依赖由 xmake 自动拉取
 
 # 编译
 
-- 双击build.bat文件
+- 命令行执行 `xmake build` 即可编译（Windows 可用 MinGW/MSVC 环境，Linux 直接执行）
+- 或直接 `xmake run`：一键编译、自动生成缺失的 SD 卡镜像并启动
 
 # 说明
 
-- bin/Rom目录下的08000000.bin就是手机的固件导出
-- fat32.img为SD卡镜像文件，需要手动点击bat生成并移动到bin/Rom目录下
+- `Rom/` 目录下的 `08000000.bin` 为手机固件导出文件，`fat32.img` 为 SD 卡镜像文件（需手动点击 bat 生成并移动到 `Rom/` 目录下）。
+
+# 资源路径解析与打包发布
+
+程序运行所需的资源（`08000000.bin` 固件、`fat32.img` SD 卡镜像）统一通过 `src/config.h` 中的相对路径 `Rom/...` 加载。其解析规则如下：
+
+1. **优先相对"可执行文件所在目录"查找**——跨平台，由 SDL2 的 `SDL_GetBasePath()` 实现（Linux 读 `/proc/self/exe`、Windows 用 `GetModuleFileName`、macOS 取 `.app/Contents`）；
+2. **找不到时退回"当前工作目录"查找**——兜底。
+
+因此打包发布时，只需把可执行文件与 `Rom/` 文件夹放在一起，无论二进制被放到哪个目录、从哪个目录启动，都能正确找到资源，不依赖源码与固定工作目录：
+
+dist/
+├── emu_6250
+└── Rom/
+    ├── 08000000.bin
+    └── fat32.img
+
+> 开发调试时直接 `xmake run` 即可：此时工作目录为项目根，`Rom/` 位于项目根，走"当前工作目录"兜底查找，无需额外操作。
 
 # 按键映射
 ### 数字按键为键盘上左侧数字按键，不是右侧的NumPad数字按键

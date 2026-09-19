@@ -5,9 +5,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-#ifdef _WIN32
-#include <windows.h>
-#endif
 // #include "../Lib/sdl2-2.0.10/include/SDL2/SDL.h"
 // #include "../Lib/unicorn-2.0.1-min/unicorn/unicorn.h"
 #include "config.h"
@@ -17,17 +14,9 @@
 #include <pthread.h>
 #include <unicorn/unicorn.h>
 
-// 跨平台毫秒级墙钟计时器
-// Windows 的 clock() 返回毫秒(CLOCKS_PER_SEC=1000)，但 Linux 的 clock() 返回
-// 微秒(CLOCKS_PER_SEC=1000000)且测的是CPU时间而非墙钟时间。统一用墙钟毫秒。
+// 跨平台毫秒级墙钟计时器：直接用 SDL2 的 SDL_GetTicks()，无需平台分支
 static inline u32 get_tick_ms(void) {
-#ifdef _WIN32
-  return (u32)clock();
-#else
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (u32)(ts.tv_sec * 1000ULL + ts.tv_nsec / 1000000ULL);
-#endif
+  return (u32)SDL_GetTicks();
 }
 
 typedef struct vm_event_ {

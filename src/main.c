@@ -4,6 +4,32 @@
 #include "myui.c"
 #include "sim.c"
 
+// 跨平台通知弹窗：直接用 SDL2 自带 API，免写平台专属代码
+static void show_notification(const char *title, const char *message) {
+    if (SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, title, message, NULL) != 0) {
+        fprintf(stdout, "[%s] %s\n", title, message); // 无显示环境退化为打印
+    }
+}
+
+// 资源路径解析：优先相对"可执行文件所在目录"解析，找不到则退回"当前工作目录"
+// 这样"二进制 + Rom/ 文件夹"放到任意位置都能运行（SDL_GetBasePath 跨平台：
+// Linux 读 /proc/self/exe，Windows 用 GetModuleFileName，macOS 取 .app/Contents）
+static int res_file_exists(const char *p) {
+    FILE *f = fopen(p, "rb");
+    if (f) { fclose(f); return 1; }
+    return 0;
+}
+static const char *resolve_res(const char *rel, char *buf, size_t n) {
+    const char *base = SDL_GetBasePath();
+    if (base) {
+        snprintf(buf, n, "%s%s", base, rel);
+        SDL_free((void *)base);
+        if (res_file_exists(buf)) return buf;
+    }
+    snprintf(buf, n, "%s", rel); // 退回 cwd 相对路径（xmake run 走这里）
+    return buf;
+}
+
 u32 MSDC_CMD_CACHE;
 u32 MSDC_DATA_ADDR;
 u8 is_uc_exited = 0;
@@ -773,13 +799,13 @@ void *ScreenRenderThread(void *arg) {
         }
       }
     }
-    usleep(1000);
+    SDL_Delay(1);
   }
 }
 
 int main(int argc, char *args[]) {
 #ifdef _WIN32
-  SetConsoleOutputCP(CP_UTF8);
+  SetConsoleOutputCP(CP_UTF8); // Windows 控制台输出 UTF-8（SDL 无对应 API，仅此一处平台代码）
 #endif
 
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0) {
@@ -800,16 +826,17 @@ int main(int argc, char *args[]) {
   if (MTK != NULL) {
     u32 size = 0;
     u8 *tmp = 0;
+    char res_buf[1024];
 
-    tmp = readFile(ROM_PROGRAM_BIN, &size);
+    tmp = readFile(resolve_res(ROM_PROGRAM_BIN, res_buf, sizeof(res_buf)), &size);
     uc_mem_write(MTK, 0x08000000, tmp, size);
     free(tmp);
     uc_context_alloc(MTK, &callback_context);
     uc_context_alloc(MTK, &timer_isr_context);
 
-    SD_File_Handle = fopen(SD_CARD_IMG_PATH, "r+b");
+    SD_File_Handle = fopen(resolve_res(SD_CARD_IMG_PATH, res_buf, sizeof(res_buf)), "r+b");
     if (SD_File_Handle == NULL) {
-      SD_File_Handle = fopen(SD_CARD_IMG_PATH, "r");
+      SD_File_Handle = fopen(resolve_res(SD_CARD_IMG_PATH, res_buf, sizeof(res_buf)), "r");
       printf("SD卡镜像文件已被占用，尝试只读方式打开");
       if (SD_File_Handle == NULL)
         printf("没有SD卡镜像文件，跳过加载");
@@ -1664,7 +1691,7 @@ case 0xF01DC4FC:
   }
   case 0xF015E327: {
     if (value == 0 && data == 1) {
-      confirm("warning", "sd filesystem mount fail");
+      show_notification("warning", "sd filesystem mount fail");
     }
     break;
   }
@@ -1797,17 +1824,17 @@ case 0xF01DC4FC:
     if (data == 2)
     {
         sprintf(globalSprintfBuff, "address (%x) is unmapping", address);
-        confirm("memory read error", globalSprintfBuff);
+        plat_confirm("memory read error", globalSprintfBuff);
     }
     else if (data == 3)
     {
         sprintf(globalSprintfBuff, "address(%x) is unmapping", address);
-        confirm("memory write error", globalSprintfBuff);
+        plat_confirm("memory write error", globalSprintfBuff);
     }
     else if (data == 4)
     {
         sprintf(globalSprintfBuff, "address (%x),code is %d", address, data);
-        confirm("error memory operation", globalSprintfBuff);
+        plat_confirm("error memory operation", globalSprintfBuff);
     }*/
     break;
   }
