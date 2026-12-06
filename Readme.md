@@ -53,7 +53,8 @@ src/
 ├── config.zig         # 资源路径与屏幕参数
 ├── defined.zig        # 寄存器地址、命令字与枚举常量
 ├── sim.zig            # SIM 卡 T=0 协议栈（ATR / 命令 / 数据）
-├── socket.zig         # socket 句柄与 SDL_net 封装（默认不链接 SDL2_net）
+├── net/
+│   └── socket.zig     # TCP 客户端（std.Io.net 实现，无外部依赖；自带回环测试）
 ├── my_lib.zig         # memcpy/memset/内存比较
 ├── core/              # 机器主干：不含具体外设
 │   ├── machine.zig    # 地址空间映射 + CPU 状态打印

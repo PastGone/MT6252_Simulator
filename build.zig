@@ -31,15 +31,6 @@ pub fn build(b: *std.Build) void {
     // SDL_GetWindowSurface / SDL_MapRGB 等）。
     exe.root_module.linkSystemLibrary("SDL2", .{});
 
-    // SDL2_net 只被 socket 层使用（主流程未调用），默认关闭；
-    // 需要时 `zig build -Dsdl_net=true`，同时要求装了 libsdl2-net-dev。
-    const sdl_net = b.option(bool, "sdl_net", "链接 SDL2_net，启用 socket.zig 的网络函数") orelse false;
-    const opts = b.addOptions();
-    opts.addOption(bool, "sdl_net", sdl_net);
-    exe.root_module.addOptions("build_options", opts);
-    if (sdl_net) {
-        exe.root_module.linkSystemLibrary("SDL2_net", .{});
-    }
 
     buildUnicorn(b, exe, target);
 

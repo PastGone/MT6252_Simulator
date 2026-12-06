@@ -55,3 +55,8 @@ pub fn main() void {
     window.runEventLoop();
     file.closeAll();
 }
+
+test {
+    // net/socket.zig 不在启动路径上，靠这里把它拉进测试（含回环收发用例）
+    _ = @import("net/socket.zig");
+}
