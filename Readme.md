@@ -40,35 +40,36 @@
 # 编译
 
 - `zig build`：编译到 `zig-out/bin/emu_6250`（默认 Debug，日常使用建议 `zig build -Doptimize=ReleaseFast`，模拟器是解释执行热点，Debug 会明显慢）
-- `zig build run`：一键编译并启动；若 `Rom/fat32.img` 缺失，会自动调用 `tools/mksd` 生成（需要 Go 1.26+，Linux/macOS 全自动，Windows 会提示手动执行 `cd tools/mksd && go run .`）
+- `zig build run`：一键编译并启动；若 `rom/fat32.img` 缺失，会自动调用 `tools/mksd` 生成（需要 Go 1.26+，Linux/macOS 全自动，Windows 会提示手动执行 `cd tools/mksd && go run .`）
 - `zig build test`：跑测试（目前只保证能编过，尚未补测试用例）
 
 # SD 卡镜像（目录 ⇄ 镜像）
 
-模拟器里的 SD 卡就是一张 FAT32 镜像 `Rom/fat32.img`，用 `tools/mksd` 生成：
+模拟器里的 SD 卡就是一张 FAT32 镜像 `rom/fat32.img`，用 `tools/mksd` 生成：
 
 ```bash
 cd tools/mksd
-go run . -source ../../Rom/sdcard -output ../../Rom/fat32.img -size 64M
+go run . -size 64M
 ```
 
-- `-source`：要放进卡里的目录（默认 `Rom/sdcard`，不存在就生成空卡）
-- `-size`：整盘大小，默认 64M（空卡用不到 512M）
+- 默认把 `<项目根>/assets/sdcard` 打包成 `<项目根>/rom/fat32.img`（工具向上找 `build.zig` 定位项目根）
+- `-source` / `-output` 可覆盖默认路径，`-size` 是整盘大小（默认 64M）
+- 注意 `tools/mksd` 是独立的 Go module，要在该目录里 `go run .`
 - 纯 Go 实现（[go-diskfs](https://github.com/diskfs/go-diskfs)：MBR 分区表 + FAT32 都由库生成，簇大小按 dosfstools 标准表选择），不需要 root / fdisk / mkfs.fat
 - 产出 MBR + 单个 FAT32 分区（起点 1MB，类型 0x0b），固件按整盘字节偏移访问
 
 日常换卡里的内容有两种办法：
 
-1. **改目录再重新生成**：把文件放进 `Rom/sdcard/`，重跑上面的命令。
+1. **改目录再重新生成**：把文件放进 `assets/sdcard/`，重跑上面的命令。
 2. **用 mtools 直接读写镜像**（不用重新生成）：
 
 ```bash
-mdir  -i Rom/fat32.img@@1M ::/             # 列目录
-mcopy -i Rom/fat32.img@@1M foo.txt ::/     # 拷进卡
-mcopy -i Rom/fat32.img@@1M ::/foo.txt .    # 拷出来
+mdir  -i rom/fat32.img@@1M ::/             # 列目录
+mcopy -i rom/fat32.img@@1M foo.txt ::/     # 拷进卡
+mcopy -i rom/fat32.img@@1M ::/foo.txt .    # 拷出来
 ```
 
-Linux 下也可以 `sudo mount -o loop,offset=1048576 Rom/fat32.img /mnt/sd` 直接当文件夹用。
+Linux 下也可以 `sudo mount -o loop,offset=1048576 rom/fat32.img /mnt/sd` 直接当文件夹用。
 
 > 镜像只影响固件的文件功能（铃声/图片/应用）。不提供镜像也能正常开机到界面，只是文件读写拿到空数据。
 >
@@ -122,7 +123,10 @@ vendor/
 ├── unicorn/           # Unicorn 2.1.4 源码（构建时编入，不链接系统库）
 └── unicorn-config/    # Unicorn 编译所需的预生成配置头（common/linux/windows）
 tools/mksd/            # SD 卡镜像生成器（纯 Go，目录 → MBR+FAT32 镜像）
-Rom/                   # 08000000.bin 固件、fat32.img 镜像、sdcard/ 卡内文件
+rom/                   # fat32.img 镜像（运行时生成）
+assets/
+├── 08000000.bin       # 手机固件（固定素材，不随运行改变）
+└── sdcard/            # 放进 SD 卡的目录，tools/mksd 的输入
 docs/                  # 逆向资料
 ├── reverse/           # 逆向笔记与 C 版源码备份（仅存档，不参与构建）
 ├── logs/              # 调试日志
@@ -143,24 +147,25 @@ docs/                  # 逆向资料
 
 # 说明
 
-- `Rom/` 目录下的 `08000000.bin` 为手机固件导出文件，`fat32.img` 为 SD 卡镜像文件。SD 镜像一般无需手动处理：`zig build run` 发现缺失会用 `tools/mksd` 自动生成（见下一节）；Windows 上同样用 `tools/mksd`（纯 Go，不需要管理员权限）。
+- `assets/08000000.bin` 为手机固件导出文件，`rom/fat32.img` 为 SD 卡镜像文件。SD 镜像一般无需手动处理：`zig build run` 发现缺失会用 `tools/mksd` 自动生成（见下一节）；Windows 上同样用 `tools/mksd`（纯 Go，不需要管理员权限）。
 
 # 资源路径解析与打包发布
 
-程序运行所需的资源（`08000000.bin` 固件、`fat32.img` SD 卡镜像）统一通过 `src/config.zig` 中的相对路径 `Rom/...` 加载。其解析规则如下：
+程序运行所需的资源统一通过 `src/config.zig` 中的相对路径加载（固件 `assets/08000000.bin`、SD 卡镜像 `rom/fat32.img`）。其解析规则如下：
 
 1. **优先相对"可执行文件所在目录"查找**——跨平台，由 SDL2 的 `SDL_GetBasePath()` 实现（Linux 读 `/proc/self/exe`、Windows 用 `GetModuleFileName`、macOS 取 `.app/Contents`）；
 2. **找不到时退回"当前工作目录"查找**——兜底。
 
-因此打包发布时，只需把可执行文件与 `Rom/` 文件夹放在一起，无论二进制被放到哪个目录、从哪个目录启动，都能正确找到资源，不依赖源码与固定工作目录：
+因此打包发布时，只需把可执行文件与 `assets/`、`rom/` 文件夹放在一起，无论二进制被放到哪个目录、从哪个目录启动，都能正确找到资源，不依赖源码与固定工作目录：
 
 dist/
 ├── emu_6250
-└── Rom/
-    ├── 08000000.bin
+├── assets/
+│   └── 08000000.bin
+└── rom/
     └── fat32.img
 
-> 开发调试时直接 `zig build run` 即可：`build.zig` 把运行目录钉在项目根，`Rom/` 位于项目根，走"当前工作目录"兜底查找，无需额外操作。
+> 开发调试时直接 `zig build run` 即可：`build.zig` 把运行目录钉在项目根，`assets/` 与 `rom/` 都在项目根，走"当前工作目录"兜底查找，无需额外操作。
 
 # 按键映射
 ### 数字按键为键盘上左侧数字按键，不是右侧的NumPad数字按键

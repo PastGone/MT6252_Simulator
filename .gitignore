@@ -6,13 +6,13 @@ zig-out/
 .vscode/
 
 # SD 卡镜像与旧镜像备份（用 tools/mksd 按需生成，不入库）
-Rom/fat32.img
-Rom/*.bak*
-bin/Rom/fat32.img
+rom/fat32.img
+rom/*.bak*
+bin/rom/fat32.img
 
 # SD 卡内文件（用 tools/mksd 打进镜像，不必入库）
-Rom/sdcard/*
-!Rom/sdcard/.gitkeep
+assets/sdcard/*
+!assets/sdcard/.gitkeep
 
 # IDA / 反汇编临时文件
 *.id0
@@ -20,4 +20,3 @@ Rom/sdcard/*
 *.id2
 *.nam
 *.o
-Rom/fat32.img.bak512

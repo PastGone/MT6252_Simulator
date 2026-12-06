@@ -40,8 +40,15 @@ const (
 )
 
 func main() {
-	src := flag.String("source", "Rom/sdcard", "要写入 SD 卡的目录")
-	out := flag.String("output", "Rom/fat32.img", "输出的整盘镜像")
+	root, err := findRepoRoot()
+	if err != nil {
+		root = "."
+	}
+	srcDefault := filepath.Join(root, "assets", "sdcard")
+	outDefault := filepath.Join(root, "rom", "fat32.img")
+
+	src := flag.String("source", srcDefault, "要写入 SD 卡的目录（默认 <项目根>/assets/sdcard）")
+	out := flag.String("output", outDefault, "输出的整盘镜像（默认 <项目根>/rom/fat32.img）")
 	sizeStr := flag.String("size", "64M", "整盘大小，如 64M / 512M / 1G")
 	label := flag.String("label", "SDCARD", "FAT 卷标")
 	flag.Parse()
@@ -157,6 +164,26 @@ func populate(fsys filesystem.FileSystem, src string) error {
 		}
 		return f.Close()
 	})
+}
+
+// findRepoRoot 从当前目录向上找 build.zig，定位项目根，
+// 这样无论从仓库根还是 tools/mksd 里执行，默认路径都正确。
+func findRepoRoot() (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "build.zig")); err == nil {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+	return "", fmt.Errorf("找不到项目根（build.zig）")
 }
 
 func parseSize(s string) (int64, error) {

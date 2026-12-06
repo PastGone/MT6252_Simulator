@@ -51,7 +51,7 @@ pub fn build(b: *std.Build) void {
         const hint = b.addSystemCommand(&.{
             "cmd",
             "/c",
-            "if not exist Rom\\fat32.img echo [提示] 未找到 SD 卡镜像，请执行: cd tools/mksd 然后 go run .",
+            "if not exist rom\\fat32.img echo [提示] 未找到 SD 卡镜像，请执行: cd tools/mksd 然后 go run .",
         });
         hint.setCwd(b.path("."));
         run_step.dependOn(&hint.step);
@@ -59,8 +59,8 @@ pub fn build(b: *std.Build) void {
         // 用绝对路径，避免依赖命令的执行目录
         const root = b.pathFromRoot(".");
         const gen = b.fmt(
-            "test -f {s}/Rom/fat32.img || {{ echo '==> 未找到 SD 卡镜像，用 tools/mksd 生成 (64MB) ...'; (cd {s}/tools/mksd && go run . -source {s}/Rom/sdcard -output {s}/Rom/fat32.img -size 64M) || echo '[警告] 生成失败：需要 Go 1.26+，可手动执行 cd tools/mksd && go run .'; }}",
-            .{ root, root, root, root },
+            "test -f {s}/rom/fat32.img || {{ echo '==> 未找到 SD 卡镜像，用 tools/mksd 生成 (64MB) ...'; (cd {s}/tools/mksd && go run . -size 64M) || echo '[警告] 生成失败：需要 Go 1.26+，可手动执行 cd tools/mksd && go run .'; }}",
+            .{ root, root },
         );
         const sd_img = b.addSystemCommand(&.{ "bash", "-c", gen });
         sd_img.setCwd(b.path("."));
@@ -69,7 +69,7 @@ pub fn build(b: *std.Build) void {
         const rom_check = b.addSystemCommand(&.{
             "bash",
             "-c",
-            "test -f Rom/08000000.bin || echo '[警告] 未找到固件 Rom/08000000.bin，模拟器将无法加载 ROM。'",
+            "test -f rom/08000000.bin || echo '[警告] 未找到固件 rom/08000000.bin，模拟器将无法加载 ROM。'",
         });
         rom_check.setCwd(b.path("."));
         run_step.dependOn(&rom_check.step);
