@@ -1,7 +1,7 @@
 //! MT6252 (IHD 316) 固件模拟器的 Zig 构建脚本。
 //!
 //! 原 C 版工程用 xmake.lua 构建，这里用 Zig 等价实现：
-//!   * SDL2 走系统库（pkg-config）；原工程用的也是 SDL2 API。
+//!   * SDL2 / Unicorn 都以 vendor 源码编入，不依赖系统开发包。
 //!   * Unicorn 2.1.4 不走系统包/网络依赖，直接把 vendor/unicorn 的 C 源码
 //!     用 zig cc 编进可执行文件（只编 ARM 后端），见下方 buildUnicorn。
 
@@ -26,10 +26,48 @@ pub fn build(b: *std.Build) void {
     // R_X86_64_PC64 重定位，回退到 lld 就能过去。
     exe.use_llvm = true;
 
-    // SDL2：系统库（Debian/Ubuntu: libsdl2-dev）。使用 SDL2 而非 SDL3，
-    // 因为移植目标是 1:1 对齐原 C 代码的 SDL2 调用（SDL_WaitEvent /
-    // SDL_GetWindowSurface / SDL_MapRGB 等）。
-    exe.root_module.linkSystemLibrary("SDL2", .{});
+    // SDL2：vendor 源码直接编入可执行文件（静态），不依赖系统 libsdl2-dev。
+    // 平台配置见 vendor/SDL2/include/SDL_config.h，编译清单由
+    // tools/gen-sdl-sources.sh 生成（升级 SDL 后重跑一次）。
+    const sdl_sources = @import("vendor/SDL2/sources.zig");
+    const is_windows_target = target.result.os.tag == .windows;
+    const sdl_config_dir: []const u8 = if (is_windows_target)
+        "vendor/sdl2-config/windows"
+    else
+        "vendor/sdl2-config/linux";
+    exe.root_module.addIncludePath(b.path(sdl_config_dir));
+    exe.root_module.addIncludePath(b.path("vendor/SDL2/include"));
+    exe.root_module.addIncludePath(b.path("vendor/SDL2/src"));
+    const sdl_files: []const []const u8 = if (is_windows_target)
+        &sdl_sources.windows
+    else
+        &sdl_sources.linux;
+    exe.root_module.addCSourceFiles(.{
+        .root = b.path("vendor/SDL2"),
+        .files = sdl_files,
+        .flags = &.{
+            "-std=gnu99",
+            "-D_GNU_SOURCE",
+            "-fno-sanitize=undefined",
+            "-DSDL_BUILD_MAJOR_VERSION=2",
+            "-DSDL_BUILD_MINOR_VERSION=32",
+            "-DSDL_BUILD_MICRO_VERSION=10",
+        },
+    });
+    if (is_windows_target) {
+        // SDL 的 windows 后端：GDI/消息循环、WASAPI/DSound、WGL
+        for ([_][]const u8{
+            "user32", "gdi32", "winmm", "imm32", "shell32", "ole32",
+            "oleaut32", "version", "uuid", "advapi32", "opengl32",
+        }) |lib| {
+            exe.root_module.linkSystemLibrary(lib, .{});
+        }
+    } else {
+        // SDL 的 X11 后端动态加载 libX11；OpenGL 走 GLX，需要链接 libGL。
+        exe.root_module.linkSystemLibrary("dl", .{});
+        exe.root_module.linkSystemLibrary("pthread", .{});
+        exe.root_module.linkSystemLibrary("GL", .{});
+    }
 
 
     buildUnicorn(b, exe, target);
@@ -187,6 +225,8 @@ fn buildUnicorn(b: *std.Build, exe: *std.Build.Step.Compile, target: std.Build.R
     });
 
     // 平台层（CMakeLists.txt:1177-1236 的 MSVC/POSIX 两分支）。
+    // QEMU 的 thread.h 用 `_WIN32 && !__MINGW32__` 选线程实现：
+    // MSVC(msvc ABI) 走 win32 线程，MinGW(gnu ABI) 走 pthread（winpthreads）。
     const use_win32_thread = target.result.abi == .msvc;
     const platform_files: []const []const u8 = if (use_win32_thread)
         &.{ "qemu/util/oslib-win32.c", "qemu/util/qemu-thread-win32.c" }

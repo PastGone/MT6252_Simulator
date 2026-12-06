@@ -3,7 +3,7 @@
 //! （setvbuf/fflush）和原版一致。
 
 pub const c = @cImport({
-    @cInclude("SDL2/SDL.h");
+    @cInclude("SDL.h");
     @cInclude("stdio.h");
     @cInclude("stdlib.h");
     @cInclude("string.h");

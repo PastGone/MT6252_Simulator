@@ -5,11 +5,30 @@
 
 const log = @import("log.zig");
 const std = @import("std");
+const builtin = @import("builtin");
 const c = @import("../c.zig").c;
 const vm = @import("../vm.zig");
 
 var sd_file: ?*c.FILE = null;
 var flash_file: ?*c.FILE = null;
+
+/// 跨平台定位：Windows 的 fseek 只有 32 位偏移，SD 镜像可能超过 2GB，
+/// 所以 Windows 用 _fseeki64，其他平台用 fseeko（64 位 off_t）。
+fn seekTo(f: *c.FILE, offset: u32) bool {
+    if (comptime builtin.os.tag == .windows) {
+        return c._fseeki64(f, @intCast(offset), c.SEEK_SET) == 0;
+    } else {
+        return c.fseeko(f, @as(c_long, @intCast(offset)), c.SEEK_SET) == 0;
+    }
+}
+
+fn fileSize(f: *c.FILE) i64 {
+    if (comptime builtin.os.tag == .windows) {
+        return @intCast(c._ftelli64(f));
+    } else {
+        return @intCast(c.ftello(f));
+    }
+}
 
 pub fn resFileExists(path: [:0]const u8) bool {
     const f = c.fopen(path.ptr, "rb") orelse return false;
@@ -69,7 +88,7 @@ pub fn readAll(filename: [:0]const u8, size: *u32) ?[]u8 {
         return null;
     };
     _ = c.fseek(file, 0, c.SEEK_END);
-    size.* = @intCast(c.ftell(file));
+    size.* = @intCast(fileSize(file));
     c.rewind(file);
 
     const tmp = vm.allocZeroed(size.*) orelse {
@@ -90,7 +109,7 @@ pub fn readAll(filename: [:0]const u8, size: *u32) ?[]u8 {
 
 pub fn writeAll(filename: [:0]const u8, buff: []const u8) usize {
     const file = c.fopen(filename.ptr, "w") orelse return 0;
-    _ = c.fseek(file, 0, c.SEEK_SET);
+    _ = seekTo(file, 0);
     const result = c.fwrite(buff.ptr, 1, buff.len, file);
     if (result != buff.len) log.printf("Failed to write file\n", .{});
     _ = c.fclose(file);
@@ -104,7 +123,7 @@ pub fn readSd(offset: u32, size: u32) ?[]u8 {
         log.printf("申请文件内存失败", .{});
         return null;
     };
-    if (c.fseek(f, offset, c.SEEK_SET) > 0) {
+    if (!seekTo(f, offset)) {
         log.printf("移动文件指针失败", .{});
         std.heap.c_allocator.free(tmp);
         return null;
@@ -120,7 +139,7 @@ pub fn readSd(offset: u32, size: u32) ?[]u8 {
 /// 写 SD 镜像（对应原 writeSDFile）
 pub fn writeSd(buff: []const u8, offset: u32, size: u32) bool {
     const f = sd_file orelse return false;
-    if (c.fseek(f, offset, c.SEEK_SET) > 0) {
+    if (!seekTo(f, offset)) {
         log.printf("移动文件指针失败\n", .{});
         return false;
     }
@@ -137,7 +156,7 @@ pub fn readFlash(offset: u32, size: u32) ?[]u8 {
         log.printf("申请文件内存失败", .{});
         return null;
     };
-    if (c.fseek(f, offset, c.SEEK_SET) > 0) {
+    if (!seekTo(f, offset)) {
         log.printf("移动文件指针失败", .{});
         std.heap.c_allocator.free(tmp);
         return null;
@@ -152,7 +171,7 @@ pub fn readFlash(offset: u32, size: u32) ?[]u8 {
 
 pub fn writeFlash(buff: []const u8, offset: u32, size: u32) bool {
     const f = flash_file orelse return false;
-    if (c.fseek(f, offset, c.SEEK_SET) > 0) {
+    if (!seekTo(f, offset)) {
         log.printf("移动文件指针失败\n", .{});
         return false;
     }

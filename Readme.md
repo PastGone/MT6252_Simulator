@@ -30,16 +30,27 @@
 # 编译环境
 
 - 需要 Zig 0.16 或更新版本（https://ziglang.org ）
-- 需要 SDL2 开发包：
-  - Linux：`sudo apt install libsdl2-dev`
-  - macOS：`brew install sdl2`
-  - Windows（MSYS2）：`pacman -S mingw-w64-x86_64-SDL2`
-- Unicorn 2.1.4 已随仓库放在 `vendor/unicorn/`，构建时由 `build.zig` 用 zig cc 直接编进可执行文件（只编 ARM 后端），无需额外安装，也不需要联网
+- SDL2（2.32.10）与 Unicorn（2.1.4）的源码都已随仓库放在 `vendor/` 下，构建时由 `build.zig` 用 zig cc 直接编进可执行文件，**无需安装系统开发包，也不需要联网**
+  - Linux 下 SDL 的 GLX 后端需要系统的 OpenGL 运行库（mesa，一般已装）
+  - SDL2 的平台配置是手写的（官方只提供 CMake 模板）：`vendor/sdl2-config/{linux,windows}/SDL_config.h`
+  - 参与编译的 C 文件清单由 `tools/gen-sdl-sources.sh` 生成到 `vendor/SDL2/sources.zig`
+
+## 平台支持矩阵
+
+| 平台 | 状态 | 说明 |
+|---|---|---|
+| Linux x86_64 | ✅ 已验证 | `zig build`，SDL/Unicorn 全部静态编入 |
+| Windows x86_64 | ⚠️ 交叉编译通过，未实机运行 | `zig build -Dtarget=x86_64-windows-gnu`，产物只依赖系统 UCRT |
+| Linux aarch64 | ⚠️ 理论支持 | Unicorn 的 TCG 有 aarch64 后端，SDL 走 X11，未验证 |
+| Android | ❌ 未支持 | 需要 NDK、SDL 的 Android 入口（SDLActivity/JNI）和 APK 打包，属独立工程 |
+| macOS / iOS | ❌ 不支持 | 缺 `vendor/unicorn-config/macos`（QEMU 的 config-host.h 需在 mac 上生成） |
+
 - 生成 SD 卡镜像需要 Go 1.26+（仅 `tools/mksd` 用到，编译器与运行模拟器不需要）
 
 # 编译
 
 - `zig build`：编译到 `zig-out/bin/emu_6250`（默认 Debug，日常使用建议 `zig build -Doptimize=ReleaseFast`，模拟器是解释执行热点，Debug 会明显慢）
+- `zig build -Dtarget=x86_64-windows-gnu`：交叉编译 Windows 版，产物 `zig-out/bin/emu_6250.exe`（SDL/Unicorn 静态链接，运行只依赖系统 UCRT）
 - `zig build run`：一键编译并启动；若 `rom/fat32.img` 缺失，会自动调用 `tools/mksd` 生成（需要 Go 1.26+，Linux/macOS 全自动，Windows 会提示手动执行 `cd tools/mksd && go run .`）
 - `zig build test`：跑测试（目前只保证能编过，尚未补测试用例）
 
@@ -120,9 +131,14 @@ src/
 │   ├── log.zig        # stdout 日志（受 setvbuf/flush 控制）
 │   └── str.zig        # UTF-16LE → UTF-8
 vendor/
+├── SDL2/              # SDL2 2.32.10 源码（构建时编入）
+│   └── sources.zig            # 各平台参与编译的 C 文件清单（脚本生成）
+├── sdl2-config/       # 手写平台配置：linux/SDL_config.h、windows/SDL_config.h
 ├── unicorn/           # Unicorn 2.1.4 源码（构建时编入，不链接系统库）
 └── unicorn-config/    # Unicorn 编译所需的预生成配置头（common/linux/windows）
-tools/mksd/            # SD 卡镜像生成器（纯 Go，目录 → MBR+FAT32 镜像）
+tools/
+├── mksd/              # SD 卡镜像生成器（纯 Go，目录 → MBR+FAT32 镜像）
+└── gen-sdl-sources.sh # 重新生成 vendor/SDL2/sources.zig（升级 SDL 后跑一次）
 rom/                   # fat32.img 镜像（运行时生成）
 assets/
 ├── 08000000.bin       # 手机固件（固定素材，不随运行改变）

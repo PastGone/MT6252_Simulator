@@ -46,7 +46,7 @@ pub fn main() void {
     file.openSdImage(file.resolve(config.SD_CARD_IMG_PATH, &res_buf));
 
     // 日志量大，改成 10KB 全缓冲并定期 flush
-    _ = c.setvbuf(c.stdout.?, null, c._IOFBF, 10240);
+    _ = c.setvbuf(log.stdOut().?, null, c._IOFBF, 10240);
 
     boot.spawn();
     render_loop.spawn();

@@ -1,3 +1,6 @@
+/* 本仓库补丁：上游在若干处把 struct QemuThreadData 写成裸 QemuThreadData，
+ * 只有 C++ 能编过；这里补上 struct 关键字以便 MSVC 目标使用。
+ * 注意：MinGW(gnu ABI) 构建走 qemu-thread-posix.c，不编本文件。 */
 /*
  * Win32 implementation for mutex/cond/thread functions
  *
@@ -45,7 +48,7 @@ struct QemuThreadData {
 
 static unsigned __stdcall win32_start_routine(void *arg)
 {
-    QemuThreadData *data = (QemuThreadData *) arg;
+    struct QemuThreadData *data = (struct QemuThreadData *) arg;
     void *(*start_routine)(void *) = data->start_routine;
     void *thread_arg = data->arg;
 
@@ -60,7 +63,7 @@ static unsigned __stdcall win32_start_routine(void *arg)
 
 void qemu_thread_exit(struct uc_struct *uc, void *arg)
 {
-    QemuThreadData *data = uc->qemu_thread_data;
+    struct QemuThreadData *data = uc->qemu_thread_data;
 
     if (data) {
         assert(data->mode != QEMU_THREAD_DETACHED);
@@ -74,7 +77,7 @@ void qemu_thread_exit(struct uc_struct *uc, void *arg)
 
 void *qemu_thread_join(QemuThread *thread)
 {
-    QemuThreadData *data;
+    struct QemuThreadData *data;
     void *ret;
     HANDLE handle;
 
@@ -138,7 +141,7 @@ int qemu_thread_create(struct uc_struct *uc, QemuThread *thread, const char *nam
 
 HANDLE qemu_thread_get_handle(QemuThread *thread)
 {
-    QemuThreadData *data;
+    struct QemuThreadData *data;
     HANDLE handle;
 
     data = thread->data;
