@@ -3,6 +3,7 @@
 //! 每个通道的寄存器布局完全一致（基址 0x81020000 + 通道偏移），
 //! 所以三个通道共用一份处理函数，用 Device.arg 区分通道。
 
+const log = @import("../util/log.zig");
 const vm = @import("../vm.zig");
 const defined = @import("../defined.zig");
 const bus = @import("../core/bus.zig");
@@ -22,9 +23,9 @@ fn base(arg: u32) u32 {
 
 fn config(arg: u32) *vm.VmDmaConfig {
     return switch (arg) {
-        CH_MSDC => &vm.vm_dma_msdc_config,
-        CH_SIM1 => &vm.vm_dma_sim1_config,
-        else => &vm.vm_dma_sim2_config,
+        CH_MSDC => &vm.g.dma_msdc,
+        CH_SIM1 => &vm.g.dma_sim1,
+        else => &vm.g.dma_sim2,
     };
 }
 
@@ -76,23 +77,23 @@ fn onAccess(arg: u32, a: bus.Access) void {
                     if (cfg.chanel == defined.DMA_MASTER_CHANEL.MSDC) {
                         cfg.config_finish = 1;
                     } else {
-                        vm.printf("unhandle msdc dma chanel[{x}]\n", .{cfg.chanel});
+                        log.printf("unhandle msdc dma chanel[{x}]\n", .{cfg.chanel});
                     }
                 },
                 CH_SIM1 => {
                     if (cfg.chanel == 0) {
                         cfg.config_finish = 1;
-                        vm.printf("SIM卡1的DMA开启({d})\n", .{irq.nested});
+                        log.printf("SIM卡1的DMA开启({d})\n", .{irq.nested});
                     } else {
-                        vm.printf("unhandle sim1 dma chanel[{x}]\n", .{cfg.chanel});
+                        log.printf("unhandle sim1 dma chanel[{x}]\n", .{cfg.chanel});
                     }
                 },
                 else => {
                     if (cfg.chanel == 0x13) {
-                        vm.printf("SIM卡2的DMA开启\n", .{});
+                        log.printf("SIM卡2的DMA开启\n", .{});
                         cfg.config_finish = 1;
                     } else {
-                        vm.printf("unhandle sim2 dma chanel[{x}]\n", .{cfg.chanel});
+                        log.printf("unhandle sim2 dma chanel[{x}]\n", .{cfg.chanel});
                     }
                 },
             }

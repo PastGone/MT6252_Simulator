@@ -7,6 +7,7 @@
 //! 注意：主流程（main.c）其实并没有调用这些函数（sh1 全局未被使用），
 //! 所以默认关闭不影响模拟器行为。
 
+const log = @import("util/log.zig");
 const std = @import("std");
 const vm = @import("vm.zig");
 const build_options = @import("build_options");
@@ -50,12 +51,12 @@ var net_inited: bool = false;
 
 fn ensureNet() bool {
     if (comptime !net_enabled) {
-        vm.printf("SDL2_net 未启用（zig build -Dsdl_net=true 后可启用）\n", .{});
+        log.printf("SDL2_net 未启用（zig build -Dsdl_net=true 后可启用）\n", .{});
         return false;
     }
     if (!net_inited) {
         if (cnet.SDLNet_Init() < 0) {
-            vm.printf("SDLNet_Init failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
+            log.printf("SDLNet_Init failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
             return false;
         }
         net_inited = true;
@@ -124,7 +125,7 @@ fn ipString(ip: []const u8) [:0]const u8 {
 
 pub fn getHostIpInner(host_in: []const u8) u32 {
     if (comptime !net_enabled) {
-        vm.printf("SDL2_net 未启用，get_host_ip 返回 0\n", .{});
+        log.printf("SDL2_net 未启用，get_host_ip 返回 0\n", .{});
         return 0;
     }
     var host = host_in;
@@ -139,10 +140,10 @@ pub fn getHostIpInner(host_in: []const u8) u32 {
 
     var ipaddr: cnet.IPaddress = .{};
     if (cnet.SDLNet_ResolveHost(&ipaddr, @ptrCast(host.ptr), 80) != 0) {
-        vm.printf("getHost({s})Failed: {s}\n", .{ host, std.mem.span(cnet.SDLNet_GetError()) });
+        log.printf("getHost({s})Failed: {s}\n", .{ host, std.mem.span(cnet.SDLNet_GetError()) });
         return 0;
     }
-    vm.printf("getHost({s})({s})\n", .{ host, std.mem.span(cnet.SDLNet_ResolveIP(&ipaddr)) });
+    log.printf("getHost({s})({s})\n", .{ host, std.mem.span(cnet.SDLNet_ResolveIP(&ipaddr)) });
     // ipaddr.host 为网络字节序，与 in_addr.s_addr 同布局，沿用原字节序换算
     const ip = ipaddr.host;
     return (ip << 24) | (((ip >> 8) & 0xff) << 16) | (((ip >> 16) & 0xff) << 8) | (ip >> 24);
@@ -150,19 +151,19 @@ pub fn getHostIpInner(host_in: []const u8) u32 {
 
 pub fn connectSocketInner(handle: *SocketHandle) bool {
     if (comptime !net_enabled) {
-        vm.printf("SDL2_net 未启用，connect_socket 失败\n", .{});
+        log.printf("SDL2_net 未启用，connect_socket 失败\n", .{});
         return false;
     }
     if (!ensureNet()) return false;
 
     var ipaddr: cnet.IPaddress = .{};
     if (cnet.SDLNet_ResolveHost(&ipaddr, @ptrCast(ipString(&handle.ip).ptr), atoiPort(&handle.port)) != 0) {
-        vm.printf("getaddrinfo failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
+        log.printf("getaddrinfo failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
         return false;
     }
     handle.sock = cnet.SDLNet_TCP_Open(&ipaddr);
     if (handle.sock == null) {
-        vm.printf("Connection failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
+        log.printf("Connection failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
         return false;
     }
     return true; // 连接成功
@@ -171,7 +172,7 @@ pub fn connectSocketInner(handle: *SocketHandle) bool {
 /// 重定向 ip 与 port（关闭旧连接，按新地址重建）
 pub fn redirectSocketInner(handle: *SocketHandle) bool {
     if (comptime !net_enabled) {
-        vm.printf("SDL2_net 未启用，redirect_socket 失败\n", .{});
+        log.printf("SDL2_net 未启用，redirect_socket 失败\n", .{});
         return false;
     }
     if (handle.sock != null) {
@@ -181,12 +182,12 @@ pub fn redirectSocketInner(handle: *SocketHandle) bool {
     var ipaddr: cnet.IPaddress = .{};
     if (!ensureNet()) return false;
     if (cnet.SDLNet_ResolveHost(&ipaddr, @ptrCast(ipString(&handle.ip).ptr), atoiPort(&handle.port)) != 0) {
-        vm.printf("getaddrinfo failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
+        log.printf("getaddrinfo failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
         return false;
     }
     handle.sock = cnet.SDLNet_TCP_Open(&ipaddr);
     if (handle.sock == null) {
-        vm.printf("Connection failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
+        log.printf("Connection failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
         return false;
     }
     return true;
@@ -197,7 +198,7 @@ pub fn sendSocketInner(handle: *SocketHandle, len: usize) i32 {
     if (comptime !net_enabled) return -1;
     const r = cnet.SDLNet_TCP_Send(handle.sock, @ptrCast(&handle.sendBuff), @intCast(len));
     if (r < len) {
-        vm.printf("send failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
+        log.printf("send failed: {s}\n", .{std.mem.span(cnet.SDLNet_GetError())});
         return -1;
     }
     return @intCast(r);

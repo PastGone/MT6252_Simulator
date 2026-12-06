@@ -45,19 +45,19 @@ pub fn isValidArmMode(cpsr: u32) bool {
 /// 通过中断进入固件中断入口。返回 false 表示当前不允许/不该投递。
 pub fn start(irq_line: u32, last_addr: u32) bool {
     if ((mask_l & (@as(u32, 1) << @intCast(irq_line))) != 0) {
-        _ = vm.regRead(c.UC_ARM_REG_CPSR, &vm.changeTmp);
-        if (!isIrqDisabled(vm.changeTmp)) {
-            vm.changeTmp1 = config.CPU_ISR_CB_ADDRESS + 4;
+        _ = vm.regRead(c.UC_ARM_REG_CPSR, &vm.g.scratch[0]);
+        if (!isIrqDisabled(vm.g.scratch[0])) {
+            vm.g.scratch[1] = config.CPU_ISR_CB_ADDRESS + 4;
             save(&isr_stack[@intCast(nested)], last_addr);
             nested += 1;
 
-            _ = vm.regWrite(c.UC_ARM_REG_LR, vm.changeTmp1); // LR 更新为特殊寄存器
+            _ = vm.regWrite(c.UC_ARM_REG_LR, vm.g.scratch[1]); // LR 更新为特殊寄存器
 
-            vm.changeTmp1 = irq_line;
-            vm.writeU32(defined.IRQ_Status, vm.changeTmp1);
+            vm.g.scratch[1] = irq_line;
+            vm.writeU32(defined.IRQ_Status, vm.g.scratch[1]);
 
-            vm.changeTmp1 = defined.IRQ_HANDLER;
-            _ = vm.regWrite(c.UC_ARM_REG_PC, vm.changeTmp1); // 跳转到中断入口
+            vm.g.scratch[1] = defined.IRQ_HANDLER;
+            _ = vm.regWrite(c.UC_ARM_REG_PC, vm.g.scratch[1]); // 跳转到中断入口
             return true;
         }
     }

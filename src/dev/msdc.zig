@@ -162,7 +162,7 @@ fn cmdResp3() void {
 }
 
 fn cfg() *vm.VmDmaConfig {
-    return &vm.vm_dma_msdc_config;
+    return &vm.g.dma_msdc;
 }
 
 /// CMD17/CMD18：从 SD 镜像读一块数据，经 DMA 拷进内存

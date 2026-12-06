@@ -3,6 +3,7 @@
 //! 设备只关心"从 SD 镜像第 N 字节读多少字节"，不关心句柄怎么开、路径怎么解析，
 //! 所以 SD 镜像句柄和资源路径解析都收在这里。
 
+const log = @import("log.zig");
 const std = @import("std");
 const c = @import("../c.zig").c;
 const vm = @import("../vm.zig");
@@ -42,12 +43,12 @@ pub fn openSdImage(path: [:0]const u8) void {
         sd_file = f;
         return;
     }
-    vm.printf("SD卡镜像文件已被占用，尝试只读方式打开\n", .{});
+    log.printf("SD卡镜像文件已被占用，尝试只读方式打开\n", .{});
     if (c.fopen(path.ptr, "r")) |f| {
         sd_file = f;
         return;
     }
-    vm.printf("没有SD卡镜像文件，跳过加载\n", .{});
+    log.printf("没有SD卡镜像文件，跳过加载\n", .{});
 }
 
 pub fn closeAll() void {
@@ -64,7 +65,7 @@ pub fn closeAll() void {
 /// 读取整个文件，读取完成后需要释放
 pub fn readAll(filename: [:0]const u8, size: *u32) ?[]u8 {
     const file = c.fopen(filename.ptr, "rb") orelse {
-        vm.printf("Failed to open file:{s}\n", .{filename});
+        log.printf("Failed to open file:{s}\n", .{filename});
         return null;
     };
     _ = c.fseek(file, 0, c.SEEK_END);
@@ -72,13 +73,13 @@ pub fn readAll(filename: [:0]const u8, size: *u32) ?[]u8 {
     c.rewind(file);
 
     const tmp = vm.allocZeroed(size.*) orelse {
-        vm.printf("Failed to allocate memory", .{});
+        log.printf("Failed to allocate memory", .{});
         _ = c.fclose(file);
         return null;
     };
     const result = c.fread(tmp.ptr, 1, size.*, file);
     if (result != size.*) {
-        vm.printf("Failed to read file", .{});
+        log.printf("Failed to read file", .{});
         std.heap.c_allocator.free(tmp);
         _ = c.fclose(file);
         return null;
@@ -91,7 +92,7 @@ pub fn writeAll(filename: [:0]const u8, buff: []const u8) usize {
     const file = c.fopen(filename.ptr, "w") orelse return 0;
     _ = c.fseek(file, 0, c.SEEK_SET);
     const result = c.fwrite(buff.ptr, 1, buff.len, file);
-    if (result != buff.len) vm.printf("Failed to write file\n", .{});
+    if (result != buff.len) log.printf("Failed to write file\n", .{});
     _ = c.fclose(file);
     return result;
 }
@@ -100,16 +101,16 @@ pub fn writeAll(filename: [:0]const u8, buff: []const u8) usize {
 pub fn readSd(offset: u32, size: u32) ?[]u8 {
     const f = sd_file orelse return null;
     const tmp = vm.allocZeroed(size) orelse {
-        vm.printf("申请文件内存失败", .{});
+        log.printf("申请文件内存失败", .{});
         return null;
     };
     if (c.fseek(f, offset, c.SEEK_SET) > 0) {
-        vm.printf("移动文件指针失败", .{});
+        log.printf("移动文件指针失败", .{});
         std.heap.c_allocator.free(tmp);
         return null;
     }
     if (c.fread(tmp.ptr, 1, size, f) != size) {
-        vm.printf("读取SD卡文件失败\n", .{});
+        log.printf("读取SD卡文件失败\n", .{});
         std.heap.c_allocator.free(tmp);
         return null;
     }
@@ -120,11 +121,11 @@ pub fn readSd(offset: u32, size: u32) ?[]u8 {
 pub fn writeSd(buff: []const u8, offset: u32, size: u32) bool {
     const f = sd_file orelse return false;
     if (c.fseek(f, offset, c.SEEK_SET) > 0) {
-        vm.printf("移动文件指针失败\n", .{});
+        log.printf("移动文件指针失败\n", .{});
         return false;
     }
     if (c.fwrite(buff.ptr, 1, size, f) != size) {
-        vm.printf("写入文件失败\n", .{});
+        log.printf("写入文件失败\n", .{});
         return false;
     }
     return true;
@@ -133,16 +134,16 @@ pub fn writeSd(buff: []const u8, offset: u32, size: u32) bool {
 pub fn readFlash(offset: u32, size: u32) ?[]u8 {
     const f = flash_file orelse return null;
     const tmp = vm.allocZeroed(size) orelse {
-        vm.printf("申请文件内存失败", .{});
+        log.printf("申请文件内存失败", .{});
         return null;
     };
     if (c.fseek(f, offset, c.SEEK_SET) > 0) {
-        vm.printf("移动文件指针失败", .{});
+        log.printf("移动文件指针失败", .{});
         std.heap.c_allocator.free(tmp);
         return null;
     }
     if (c.fread(tmp.ptr, 1, size, f) != size) {
-        vm.printf("读取Flash文件失败\n", .{});
+        log.printf("读取Flash文件失败\n", .{});
         std.heap.c_allocator.free(tmp);
         return null;
     }
@@ -152,11 +153,11 @@ pub fn readFlash(offset: u32, size: u32) ?[]u8 {
 pub fn writeFlash(buff: []const u8, offset: u32, size: u32) bool {
     const f = flash_file orelse return false;
     if (c.fseek(f, offset, c.SEEK_SET) > 0) {
-        vm.printf("移动文件指针失败\n", .{});
+        log.printf("移动文件指针失败\n", .{});
         return false;
     }
     if (c.fwrite(buff.ptr, 1, size, f) != size) {
-        vm.printf("写入文件失败\n", .{});
+        log.printf("写入文件失败\n", .{});
         return false;
     }
     return true;

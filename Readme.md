@@ -46,45 +46,61 @@
 
 ```
 src/
-├── main.zig          # 入口与主线程：SDL 初始化、建立机器、起线程、事件循环
-├── vm.zig            # 全局状态与内存池（CPU 引擎、内存、DMA/SIM 寄存器镜像）
-├── c.zig             # C 依赖绑定（SDL2 + Unicorn + libc）
-├── config.zig        # 资源路径与屏幕参数
-├── defined.zig       # 寄存器地址、命令字与枚举常量
-├── sim.zig           # SIM 卡 T=0 协议栈（ATR / 命令 / 数据）
-├── socket.zig        # socket 句柄与 SDL_net 封装（默认不链接 SDL2_net）
-├── core/             # 机器主干，不含任何具体外设
-│   ├── bus.zig       # 地址 → 设备 的总线路由（精确地址表 + 区间表）
-│   ├── irq.zig       # 中断投递、CPU 上下文保存/恢复、IRQ 掩码
-│   ├── debug.zig     # 诊断日志观察者（[POLL-RD] / [LCD-WR-NEW]）
-│   └── notify.zig    # 跨平台通知弹窗
-├── dev/              # 外设，一个外设一个文件
-│   ├── registry.zig  # 外设清单：模拟器支持哪些外设看这里
-│   ├── lcd.zig       # 0x90000000：图层地址、帧传输
-│   ├── keypad.zig    # 0x81070000：按键矩阵
-│   ├── msdc.zig      # 0x810e0000：SD 命令响应 + 镜像读写
-│   ├── dma.zig       # MSDC / SIM1 / SIM2 三个 DMA 通道
-│   ├── simdev.zig    # SIM1/SIM2 寄存器 → sim.zig 协议层
-│   ├── sflash.zig    # 串行 Flash（GPRAM 命令窗口）
-│   ├── gpt.zig       # GPT 计数器
-│   ├── intc.zig      # 中断掩码寄存器
-│   └── quirks.zig    # "过某个函数"的经验性寄存器补丁
+├── main.zig           # 入口：建窗口 → 建机器 → 起线程 → 事件循环（约 60 行）
+├── hooks.zig          # Unicorn 钩子接线（block/code/mem/unmapped）+ 事件投递
+├── vm.zig             # Machine 状态（CPU、内存池、DMA/SIM 镜像、scratch）+ Unicorn 封装
+├── c.zig              # C 依赖绑定（SDL2 + Unicorn + libc）
+├── config.zig         # 资源路径与屏幕参数
+├── defined.zig        # 寄存器地址、命令字与枚举常量
+├── sim.zig            # SIM 卡 T=0 协议栈（ATR / 命令 / 数据）
+├── socket.zig         # socket 句柄与 SDL_net 封装（默认不链接 SDL2_net）
+├── my_lib.zig         # memcpy/memset/内存比较
+├── core/              # 机器主干：不含具体外设
+│   ├── machine.zig    # 地址空间映射 + CPU 状态打印
+│   ├── boot.zig       # 固件启动补丁 + uc_emu_start
+│   ├── bus.zig        # 总线：地址 → 设备（精确地址表 + 区间表）
+│   ├── irq.zig        # 中断投递、CPU 上下文保存/恢复、IRQ 掩码
+│   ├── events.zig     # 主机 → 模拟器事件队列
+│   ├── patches.zig    # 固件打点表（code hook 补丁）
+│   ├── debug.zig      # 诊断日志观察者（[POLL-RD] / [LCD-WR-NEW]）
+│   └── notify.zig     # 跨平台通知弹窗
+├── dev/               # 外设，一个外设一个文件，清单见 registry.zig
+│   ├── registry.zig   # 外设注册表
+│   ├── lcd.zig        # 0x90000000：图层地址、帧传输
+│   ├── keypad.zig     # 0x81070000：按键矩阵
+│   ├── msdc.zig       # 0x810e0000：SD 命令响应 + 镜像读写
+│   ├── dma.zig        # MSDC / SIM1 / SIM2 三个 DMA 通道
+│   ├── simdev.zig     # SIM1/SIM2 寄存器 → sim.zig 协议层
+│   ├── sflash.zig     # 串行 Flash（GPRAM 命令窗口）
+│   ├── gpt.zig        # GPT 计数器
+│   ├── intc.zig       # 中断掩码寄存器
+│   ├── rtc.zig        # RTC 时间同步
+│   └── quirks.zig     # "过某个函数"的经验性寄存器补丁
+├── ui/
+│   ├── window.zig     # SDL 窗口、上屏、主线程事件循环
+│   ├── input.zig      # 键鼠映射 → 事件队列
+│   └── render_loop.zig# 定时中断 + 图层渲染线程
 ├── util/
-│   └── file.zig      # 固件 / SD 镜像 / Flash 镜像读写与资源路径解析
-└── uc_config/        # Unicorn 编译所需的预生成配置头
-vendor/unicorn/       # Unicorn 2.1.4 源码（构建时编入，不链接系统库）
-Rom/                  # 固件 08000000.bin 与 SD 卡镜像
-docs/                 # 逆向资料与截图
+│   ├── file.zig       # 固件 / SD 镜像 / Flash 镜像读写与资源路径解析
+│   ├── log.zig        # stdout 日志（受 setvbuf/flush 控制）
+│   └── str.zig        # UTF-16LE → UTF-8
+└── uc_config/         # Unicorn 编译所需的预生成配置头
+vendor/unicorn/        # Unicorn 2.1.4 源码（构建时编入，不链接系统库）
+Rom/                   # 固件 08000000.bin 与 SD 卡镜像
+docs/                  # 逆向资料与截图
 ```
 
 ## 代码组织约定
 
-- **主线**：`main.zig` 只负责"初始化窗口 → 建立机器 → 起线程 → 事件循环"，
-  不写任何具体外设逻辑。
-- **主干**：`core/` 是机器本身（总线、中断、调试观察者），不知道外设细节。
-- **组件**：`dev/` 每个文件对应一个外设，自己管自己的寄存器状态；
-  新加外设 = 新写一个 `dev/xxx.zig` 导出 `bus.Device`，再到 `dev/registry.zig` 加一行。
-- 依赖方向单向：`main → core → dev → util`（`ui/` 尚未拆出，渲染仍在 `main.zig`），设备之间不互相 import。
+- **主线**：`main.zig` 只串流程（建窗口 → 建机器 → 起线程 → 事件循环），
+  不写外设逻辑，也不写固件细节。
+- **接线**：`hooks.zig` 是 CPU 与设备之间唯一的适配层；
+  `core/` 是机器本体（总线、中断、事件、启动、打点），不知道具体外设。
+- **组件**：`dev/` 每个文件对应一个外设，寄存器状态自己持有；
+  新加外设 = 写一个 `dev/xxx.zig` 导出 `bus.Device`，再到 `dev/registry.zig` 加一行。
+- **状态**：跨组件共享的状态集中在 `vm.zig` 的 `Machine`（单例 `vm.g`），
+  设备私有状态留在设备模块内。
+- 依赖方向单向：`main → ui/hooks → core → dev → util`，设备之间不互相 import。
 
 # 说明
 

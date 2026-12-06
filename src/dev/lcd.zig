@@ -3,6 +3,7 @@
 //! 只模拟固件真正依赖的部分：图层基地址寄存器、帧传输触发寄存器。
 //! 帧序号用递增计数器交给渲染线程（跨线程用原子读）。
 
+const log = @import("../util/log.zig");
 const c = @import("../c.zig").c;
 const vm = @import("../vm.zig");
 const bus = @import("../core/bus.zig");
@@ -62,14 +63,14 @@ fn onFrameTransfer(a: bus.Access) void {
         ft_log_count += 1;
         var pc: u32 = 0;
         _ = vm.regRead(c.UC_ARM_REG_PC, &pc);
-        vm.printf("[FT-WR] val={x} size={d} pc={x}\n", .{ a.value, a.size, pc });
+        log.printf("[FT-WR] val={x} size={d} pc={x}\n", .{ a.value, a.size, pc });
     }
     if (a.value == 0 and a.isWrite()) {
         // 需要更新显示：递增帧序号通知渲染线程
         _ = @atomicRmw(u32, &frame_seq, .Add, 1, .seq_cst);
         if (!addr_logged) {
             addr_logged = true;
-            vm.printf("[LCD-ADDR] emu thread: &lcdUpdateSeq={x} val={d}\n", .{ @intFromPtr(&frame_seq), frameSeq() });
+            log.printf("[LCD-ADDR] emu thread: &lcdUpdateSeq={x} val={d}\n", .{ @intFromPtr(&frame_seq), frameSeq() });
         }
     }
 }
@@ -79,5 +80,5 @@ fn setLayer(idx: usize, a: bus.Access) void {
     layer_address[idx] = a.value;
     var pc: u32 = 0;
     _ = vm.regRead(c.UC_ARM_REG_PC, &pc);
-    vm.printf("[LCD] layer{d} addr={x} size={d} pc={x}\n", .{ idx, a.value, a.size, pc });
+    log.printf("[LCD] layer{d} addr={x} size={d} pc={x}\n", .{ idx, a.value, a.size, pc });
 }

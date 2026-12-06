@@ -3,6 +3,7 @@
 //! 原代码把这些日志混在 hookRamCallBack 的 switch 前面，导致外设逻辑更难读。
 //! 现在统一放在这里：总线分发前后调用 observe()，只读不写。
 
+const log = @import("../util/log.zig");
 const c = @import("../c.zig").c;
 const vm = @import("../vm.zig");
 const bus = @import("bus.zig");
@@ -27,7 +28,7 @@ pub fn observe(a: bus.Access) void {
         if (!found and seen_count < seen_addrs.len) {
             seen_addrs[seen_count] = a.addr;
             seen_count += 1;
-            vm.printf("[POLL-RD] {x} = {x}\n", .{ a.addr, vm.readU32(a.addr) });
+            log.printf("[POLL-RD] {x} = {x}\n", .{ a.addr, vm.readU32(a.addr) });
         }
     }
 
@@ -46,7 +47,7 @@ pub fn observe(a: bus.Access) void {
         if (!found and lcd_seen_count < lcd_seen.len) {
             lcd_seen[lcd_seen_count] = a.addr;
             lcd_seen_count += 1;
-            vm.printf("[LCD-WR-NEW] {x} = {x} size={d} pc={x}\n", .{ a.addr, a.value, a.size, pc });
+            log.printf("[LCD-WR-NEW] {x} = {x} size={d} pc={x}\n", .{ a.addr, a.value, a.size, pc });
         }
     }
 }

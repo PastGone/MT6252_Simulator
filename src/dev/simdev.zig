@@ -3,6 +3,7 @@
 //! 只做寄存器到协议层的转发：命令解析、ATR、T=0 流程都在 sim.zig 里，
 //! 两个通道共用同一份逻辑，用 Device.arg 区分。
 
+const log = @import("../util/log.zig");
 const vm = @import("../vm.zig");
 const defined = @import("../defined.zig");
 const bus = @import("../core/bus.zig");
@@ -16,7 +17,7 @@ fn baseOf(arg: u32) u32 {
 }
 
 fn devOf(arg: u32) *vm.VmSimDev {
-    return if (arg == 0) &vm.vm_sim1_dev else &vm.vm_sim2_dev;
+    return if (arg == 0) &vm.g.sim1 else &vm.g.sim2;
 }
 
 fn channelDevice(comptime arg: u32, comptime name: []const u8) bus.Device {
@@ -53,7 +54,7 @@ fn onAccess(arg: u32, a: bus.Access) void {
         0x70 => {
             // sim_MT6302_cardTypeAL=0x100(传统卡) / IR=0x80(红外卡)
             vm.writeU8(a.addr, 0x20);
-            vm.printf("read sim{d}_card_type({x})\n", .{ arg + 1, vm.lastAddress });
+            log.printf("read sim{d}_card_type({x})\n", .{ arg + 1, vm.g.last_address });
         },
         else => {},
     }

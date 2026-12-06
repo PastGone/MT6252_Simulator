@@ -39,17 +39,17 @@ pub fn press(key: u8, is_press: u8) void {
     // kv 是对应的寄存器第几位
     vm.writeU32(0x81070000, 1); // 状态改变：有按键按下
 
-    vm.changeTmp = if (kv < 16) @as(u32, is_press) << @intCast(kv) else 0;
-    vm.writeU16(0x81070004, @truncate(0xffff & (~vm.changeTmp)));
+    vm.g.scratch[0] = if (kv < 16) @as(u32, is_press) << @intCast(kv) else 0;
+    vm.writeU16(0x81070004, @truncate(0xffff & (~vm.g.scratch[0])));
 
-    vm.changeTmp = if (kv >= 16 and kv < 32) @as(u32, is_press) << @intCast(kv - 16) else 0;
-    vm.writeU16(0x81070008, @truncate(0xffff & (~vm.changeTmp)));
+    vm.g.scratch[0] = if (kv >= 16 and kv < 32) @as(u32, is_press) << @intCast(kv - 16) else 0;
+    vm.writeU16(0x81070008, @truncate(0xffff & (~vm.g.scratch[0])));
 
-    vm.changeTmp = if (kv >= 32 and kv < 48) @as(u32, is_press) << @intCast(kv - 32) else 0;
-    vm.writeU16(0x8107000C, @truncate(0xffff & (~vm.changeTmp)));
+    vm.g.scratch[0] = if (kv >= 32 and kv < 48) @as(u32, is_press) << @intCast(kv - 32) else 0;
+    vm.writeU16(0x8107000C, @truncate(0xffff & (~vm.g.scratch[0])));
 
-    vm.changeTmp = if (kv >= 48 and kv < 64) @as(u32, is_press) << @intCast(kv - 48) else 0;
-    vm.writeU16(0x81070010, @truncate(0xffff & (~vm.changeTmp)));
+    vm.g.scratch[0] = if (kv >= 48 and kv < 64) @as(u32, is_press) << @intCast(kv - 48) else 0;
+    vm.writeU16(0x81070010, @truncate(0xffff & (~vm.g.scratch[0])));
 
     // 连续按下间隔 t = v / 32ms
     vm.writeU16(0x81070018, 32);
