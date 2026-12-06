@@ -46,20 +46,45 @@
 
 ```
 src/
-├── main.zig      # 模拟器主体：内存映射、Unicorn 钩子、中断/回调、外设寄存器模拟、LCD 渲染、事件循环
-├── vm.zig        # 全局状态与内存池（对应原 main.h）
-├── sim.zig       # SIM 卡（T=0 协议）模拟
-├── socket.zig    # socket 句柄链表与 SDL_net 封装（默认不链接 SDL2_net）
-├── defined.zig   # 寄存器地址、命令字与枚举常量（对应原 defined.h）
-├── config.zig    # 资源路径与屏幕参数（对应原 config.h）
-├── my_lib.zig    # memcpy/memset/内存比较
-├── myui.zig      # 进程退出
-├── c.zig         # C 依赖绑定（SDL2 + Unicorn + libc）
-└── uc_config/    # Unicorn 编译所需的预生成配置头
-vendor/unicorn/   # Unicorn 2.1.4 源码（构建时编入，不链接系统库）
-Rom/              # 固件 08000000.bin 与 SD 卡镜像
-docs/             # 逆向资料与截图
+├── main.zig          # 入口与主线程：SDL 初始化、建立机器、起线程、事件循环
+├── vm.zig            # 全局状态与内存池（CPU 引擎、内存、DMA/SIM 寄存器镜像）
+├── c.zig             # C 依赖绑定（SDL2 + Unicorn + libc）
+├── config.zig        # 资源路径与屏幕参数
+├── defined.zig       # 寄存器地址、命令字与枚举常量
+├── sim.zig           # SIM 卡 T=0 协议栈（ATR / 命令 / 数据）
+├── socket.zig        # socket 句柄与 SDL_net 封装（默认不链接 SDL2_net）
+├── core/             # 机器主干，不含任何具体外设
+│   ├── bus.zig       # 地址 → 设备 的总线路由（精确地址表 + 区间表）
+│   ├── irq.zig       # 中断投递、CPU 上下文保存/恢复、IRQ 掩码
+│   ├── debug.zig     # 诊断日志观察者（[POLL-RD] / [LCD-WR-NEW]）
+│   └── notify.zig    # 跨平台通知弹窗
+├── dev/              # 外设，一个外设一个文件
+│   ├── registry.zig  # 外设清单：模拟器支持哪些外设看这里
+│   ├── lcd.zig       # 0x90000000：图层地址、帧传输
+│   ├── keypad.zig    # 0x81070000：按键矩阵
+│   ├── msdc.zig      # 0x810e0000：SD 命令响应 + 镜像读写
+│   ├── dma.zig       # MSDC / SIM1 / SIM2 三个 DMA 通道
+│   ├── simdev.zig    # SIM1/SIM2 寄存器 → sim.zig 协议层
+│   ├── sflash.zig    # 串行 Flash（GPRAM 命令窗口）
+│   ├── gpt.zig       # GPT 计数器
+│   ├── intc.zig      # 中断掩码寄存器
+│   └── quirks.zig    # "过某个函数"的经验性寄存器补丁
+├── util/
+│   └── file.zig      # 固件 / SD 镜像 / Flash 镜像读写与资源路径解析
+└── uc_config/        # Unicorn 编译所需的预生成配置头
+vendor/unicorn/       # Unicorn 2.1.4 源码（构建时编入，不链接系统库）
+Rom/                  # 固件 08000000.bin 与 SD 卡镜像
+docs/                 # 逆向资料与截图
 ```
+
+## 代码组织约定
+
+- **主线**：`main.zig` 只负责"初始化窗口 → 建立机器 → 起线程 → 事件循环"，
+  不写任何具体外设逻辑。
+- **主干**：`core/` 是机器本身（总线、中断、调试观察者），不知道外设细节。
+- **组件**：`dev/` 每个文件对应一个外设，自己管自己的寄存器状态；
+  新加外设 = 新写一个 `dev/xxx.zig` 导出 `bus.Device`，再到 `dev/registry.zig` 加一行。
+- 依赖方向单向：`main → core → dev → util`（`ui/` 尚未拆出，渲染仍在 `main.zig`），设备之间不互相 import。
 
 # 说明
 
