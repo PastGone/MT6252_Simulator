@@ -1,14 +1,17 @@
-bin/*.exe
-*.o
+# Zig 构建产物
+.zig-cache/
+zig-out/
+
+# 编辑器
+.vscode/
+
+# SD 卡镜像（约 512MB，用 create_sd_img.sh 按需生成，不入库）
+Rom/fat32.img
+bin/Rom/fat32.img
+
+# IDA / 反汇编临时文件
 *.id0
 *.id1
 *.id2
 *.nam
-build
-.xmake/
-
-.vscode/
-compile_commands.json
-bin/emu_6250
-bin/Rom/fat32.img
-Rom/fat32.img
+*.o
