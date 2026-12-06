@@ -35,12 +35,45 @@
   - macOS：`brew install sdl2`
   - Windows（MSYS2）：`pacman -S mingw-w64-x86_64-SDL2`
 - Unicorn 2.1.4 已随仓库放在 `vendor/unicorn/`，构建时由 `build.zig` 用 zig cc 直接编进可执行文件（只编 ARM 后端），无需额外安装，也不需要联网
+- 生成 SD 卡镜像需要 Go 1.26+（仅 `tools/mksd` 用到，编译器与运行模拟器不需要）
 
 # 编译
 
 - `zig build`：编译到 `zig-out/bin/emu_6250`（默认 Debug，日常使用建议 `zig build -Doptimize=ReleaseFast`，模拟器是解释执行热点，Debug 会明显慢）
-- `zig build run`：一键编译并启动；若 `Rom/fat32.img` 缺失，Linux/macOS 会自动调用 `create_sd_img.sh` 生成，Windows 则提示手动以管理员身份运行 `创建SD卡文件系统.bat`
+- `zig build run`：一键编译并启动；若 `Rom/fat32.img` 缺失，Linux/macOS 会自动调用 `tools/mksd` 生成（需要 Go 1.26+），Windows 则提示手动以管理员身份运行 `创建SD卡文件系统.bat`
 - `zig build test`：跑测试（目前只保证能编过，尚未补测试用例）
+
+# SD 卡镜像（目录 ⇄ 镜像）
+
+模拟器里的 SD 卡就是一张 FAT32 镜像 `Rom/fat32.img`，用 `tools/mksd` 生成：
+
+```bash
+cd tools/mksd
+go run . -source ../../Rom/sdcard -output ../../Rom/fat32.img -size 64M
+```
+
+- `-source`：要放进卡里的目录（默认 `Rom/sdcard`，不存在就生成空卡）
+- `-size`：整盘大小，默认 64M（空卡用不到 512M）
+- 纯 Go 实现（[go-diskfs](https://github.com/diskfs/go-diskfs)：MBR 分区表 + FAT32 都由库生成，簇大小按 dosfstools 标准表选择），不需要 root / fdisk / mkfs.fat
+- 产出 MBR + 单个 FAT32 分区（起点 1MB，类型 0x0b），固件按整盘字节偏移访问
+
+日常换卡里的内容有两种办法：
+
+1. **改目录再重新生成**：把文件放进 `Rom/sdcard/`，重跑上面的命令。
+2. **用 mtools 直接读写镜像**（不用重新生成）：
+
+```bash
+mdir  -i Rom/fat32.img@@1M ::/             # 列目录
+mcopy -i Rom/fat32.img@@1M foo.txt ::/     # 拷进卡
+mcopy -i Rom/fat32.img@@1M ::/foo.txt .    # 拷出来
+```
+
+Linux 下也可以 `sudo mount -o loop,offset=1048576 Rom/fat32.img /mnt/sd` 直接当文件夹用。
+
+> 镜像只影响固件的文件功能（铃声/图片/应用）。不提供镜像也能正常开机到界面，只是文件读写拿到空数据。
+>
+> 生成时源目录里的隐藏文件（`.gitkeep` 等）会被跳过；固件挂载后还会自己在卡里建
+> `@mmsobject`、`Download`、`BGTheme_v2` 之类的目录，属正常现象。
 
 # 目录结构
 
@@ -87,7 +120,8 @@ src/
 │   └── str.zig        # UTF-16LE → UTF-8
 └── uc_config/         # Unicorn 编译所需的预生成配置头
 vendor/unicorn/        # Unicorn 2.1.4 源码（构建时编入，不链接系统库）
-Rom/                   # 固件 08000000.bin 与 SD 卡镜像
+tools/mksd/            # SD 卡镜像生成器（纯 Go，目录 → MBR+FAT32 镜像）
+Rom/                   # 08000000.bin 固件、fat32.img 镜像、sdcard/ 卡内文件
 docs/                  # 逆向资料与截图
 ```
 
@@ -105,7 +139,7 @@ docs/                  # 逆向资料与截图
 
 # 说明
 
-- `Rom/` 目录下的 `08000000.bin` 为手机固件导出文件，`fat32.img` 为 SD 卡镜像文件。SD 镜像一般无需手动处理：Linux/macOS 下 `zig build run` 发现缺失会自动生成；Windows 下缺失则提示手动生成，双击 `创建SD卡文件系统.bat` 即可（**需以管理员身份运行**，纯内置 `diskpart`+PowerShell、**零安装**，产出 MBR+FAT32 裸镜像到 `Rom/fat32.img`）。
+- `Rom/` 目录下的 `08000000.bin` 为手机固件导出文件，`fat32.img` 为 SD 卡镜像文件。SD 镜像一般无需手动处理：Linux/macOS 下 `zig build run` 发现缺失会用 `tools/mksd` 自动生成（见下一节）；Windows 下缺失则提示手动生成，双击 `创建SD卡文件系统.bat` 即可（**需以管理员身份运行**，纯内置 `diskpart`+PowerShell、**零安装**，产出 MBR+FAT32 裸镜像到 `Rom/fat32.img`）。
 
 # 资源路径解析与打包发布
 

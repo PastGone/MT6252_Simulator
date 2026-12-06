@@ -49,11 +49,13 @@ pub fn build(b: *std.Build) void {
     // Windows 生成镜像需要管理员权限（diskpart），不做自动生成，
     // 由 README 提示手动以管理员身份运行 `创建SD卡文件系统.bat`。
     if (b.graph.host.result.os.tag != .windows) {
-        const sd_img = b.addSystemCommand(&.{
-            "bash",
-            "-c",
-            "test -f Rom/fat32.img || { echo '==> 未找到 SD 卡镜像，自动生成 (约 512MB，请稍候)'; bash create_sd_img.sh Rom/fat32.img; }",
-        });
+        // 用绝对路径，避免依赖命令的执行目录
+        const root = b.pathFromRoot(".");
+        const gen = b.fmt(
+            "test -f {s}/Rom/fat32.img || {{ echo '==> 未找到 SD 卡镜像，用 tools/mksd 生成 (64MB) ...'; (cd {s}/tools/mksd && go run . -source {s}/Rom/sdcard -output {s}/Rom/fat32.img -size 64M) || echo '[警告] 生成失败：需要 Go 1.26+，可手动执行 cd tools/mksd && go run .'; }}",
+            .{ root, root, root, root },
+        );
+        const sd_img = b.addSystemCommand(&.{ "bash", "-c", gen });
         sd_img.setCwd(b.path("."));
         run_step.dependOn(&sd_img.step);
 
