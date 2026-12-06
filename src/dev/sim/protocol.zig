@@ -2,10 +2,10 @@
 //!
 //! 全部按原实现的寄存器写入顺序与日志输出移植，方便和 C 版逐行对照。
 
-const log = @import("util/log.zig");
-const vm = @import("vm.zig");
-const defined = @import("defined.zig");
-const my_lib = @import("my_lib.zig");
+const std = @import("std");
+const log = @import("../../util/log.zig");
+const vm = @import("../../vm.zig");
+const defined = @import("../../defined.zig");
 const c = vm.c;
 
 fn minU32(a: u32, b: u32) u32 {
@@ -22,7 +22,7 @@ pub fn simTideHandle(sim_dev: *vm.VmSimDev, sim_num: u8, value: i64) void {
         defined.SIM_DEV_EVENT_NONE => {
             vm.g.scratch[2] = vm.SIM_ATR_RSP_DATA.len;
             sim_dev.rx_remain_count = @truncate(vm.g.scratch[2]);
-            my_lib.myMemcpy(&sim_dev.rx_buffer, &vm.SIM_ATR_RSP_DATA, vm.g.scratch[2]);
+            @memcpy(sim_dev.rx_buffer[0..vm.g.scratch[2]], vm.SIM_ATR_RSP_DATA[0..vm.g.scratch[2]]);
             sim_dev.rx_buffer_index = 0;
             sim_dev.rx_current_index = 0;
             sim_dev.irq_channel = defined.SIM_IRQ_RX;
@@ -120,8 +120,8 @@ pub fn handleSimTxCmd(sim_dev: *vm.VmSimDev, sim_num: u8, data_count: u32, dma_d
     log.printf("\n", .{});
     const n = sim_dev.tx_buffer_index;
     var flag: u32 = 0;
-    if (n == 5 and my_lib.myMemCompare(&sim_dev.tx_buffer, &vm.SIM_CMD_SELECT, n) == 1) flag = 1;
-    if (n == 5 and my_lib.myMemCompare(&sim_dev.tx_buffer, &vm.SIM_CMD_GET_RESPONSE, n) == 1) flag = 1;
+    if (n == 5 and std.mem.eql(u8, sim_dev.tx_buffer[0..n], vm.SIM_CMD_SELECT[0..n])) flag = 1;
+    if (n == 5 and std.mem.eql(u8, sim_dev.tx_buffer[0..n], vm.SIM_CMD_GET_RESPONSE[0..n])) flag = 1;
     if (flag != 0) {
         sim_dev.rx_buffer_index = 0;
         sim_dev.rx_current_index = 0;
@@ -170,7 +170,7 @@ pub fn handleSimRxCmd(sim_dev: *vm.VmSimDev, sim_num: u8, data_count: u32, dma_d
         sim_dev.rx_buffer_index = 0;
         sim_dev.rx_current_index = 0;
         if (sim_dev.t0_tx_count == 2 and
-            my_lib.myMemCompare(&sim_dev.T0RxData, &vm.SIM_CMD_SELECT_DF_GSM, sim_dev.t0_tx_count) != 0)
+            std.mem.eql(u8, sim_dev.T0RxData[0..sim_dev.t0_tx_count], vm.SIM_CMD_SELECT_DF_GSM[0..sim_dev.t0_tx_count]))
         {
             log.printf("[sim_cmd]select df.gsm({x})({x})\n", .{ data_count, dma_data_addr });
             // 复制响应数据
@@ -182,7 +182,7 @@ pub fn handleSimRxCmd(sim_dev: *vm.VmSimDev, sim_num: u8, data_count: u32, dma_d
         } else {
             log.printf("未响应的SIM卡命令", .{});
         }
-        my_lib.myMemset(&sim_dev.T0RxData, 0, sim_dev.t0_tx_count);
+        @memset(sim_dev.T0RxData[0..sim_dev.t0_tx_count], 0);
     }
     if (vm.g.scratch[1] > 0) {
         if (sim_num == 0) {

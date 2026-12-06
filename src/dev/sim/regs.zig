@@ -3,11 +3,11 @@
 //! 只做寄存器到协议层的转发：命令解析、ATR、T=0 流程都在 sim.zig 里，
 //! 两个通道共用同一份逻辑，用 Device.arg 区分。
 
-const log = @import("../util/log.zig");
-const vm = @import("../vm.zig");
-const defined = @import("../defined.zig");
-const bus = @import("../core/bus.zig");
-const sim = @import("../sim.zig");
+const log = @import("../../util/log.zig");
+const vm = @import("../../vm.zig");
+const defined = @import("../../defined.zig");
+const bus = @import("../../core/bus.zig");
+const sim = @import("protocol.zig");
 
 pub const sim1: bus.Device = channelDevice(0, "sim1");
 pub const sim2: bus.Device = channelDevice(1, "sim2");

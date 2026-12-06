@@ -9,7 +9,7 @@ const lcd = @import("lcd.zig");
 const sflash = @import("sflash.zig");
 const msdc = @import("msdc.zig");
 const dma = @import("dma.zig");
-const simdev = @import("simdev.zig");
+const simdev = @import("sim/regs.zig");
 const intc = @import("intc.zig");
 const quirks = @import("quirks.zig");
 

@@ -22,7 +22,7 @@ const registry = @import("dev/registry.zig");
 const gpt = @import("dev/gpt.zig");
 const keypad = @import("dev/keypad.zig");
 const rtc = @import("dev/rtc.zig");
-const sim = @import("sim.zig");
+const sim = @import("dev/sim/protocol.zig");
 
 pub fn install() void {
     var trace: c.uc_hook = undefined;

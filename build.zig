@@ -45,10 +45,17 @@ pub fn build(b: *std.Build) void {
     run_cmd.setCwd(b.path("."));
     run_cmd.step.dependOn(b.getInstallStep());
 
-    // SD 卡镜像缺失时自动生成（原 C 版由 xmake 的 on_run 完成）。
-    // Windows 生成镜像需要管理员权限（diskpart），不做自动生成，
-    // 由 README 提示手动以管理员身份运行 `创建SD卡文件系统.bat`。
-    if (b.graph.host.result.os.tag != .windows) {
+    // SD 卡镜像缺失时自动生成（tools/mksd，纯 Go，无 root）。Windows 上不自动
+    // 执行（build 的 system command 需要 cmd 语法），改为打印提示。
+    if (b.graph.host.result.os.tag == .windows) {
+        const hint = b.addSystemCommand(&.{
+            "cmd",
+            "/c",
+            "if not exist Rom\\fat32.img echo [提示] 未找到 SD 卡镜像，请执行: cd tools/mksd 然后 go run .",
+        });
+        hint.setCwd(b.path("."));
+        run_step.dependOn(&hint.step);
+    } else {
         // 用绝对路径，避免依赖命令的执行目录
         const root = b.pathFromRoot(".");
         const gen = b.fmt(
@@ -91,12 +98,12 @@ fn buildUnicorn(b: *std.Build, exe: *std.Build.Step.Compile, target: std.Build.R
     const is_windows = target.result.os.tag == .windows;
 
     // include 目录 = CMakeLists.txt:98-106（CMAKE_BINARY_DIR 上的 config-host.h
-    // 换成预生成的 src/uc_config/，按目标 OS 选 host 侧那份）。
-    m.addIncludePath(b.path("src/uc_config/common"));
+    // 换成预生成的 vendor/unicorn-config/，按目标 OS 选 host 侧那份）。
+    m.addIncludePath(b.path("vendor/unicorn-config/common"));
     const host_cfg: []const u8 = if (is_windows)
-        "src/uc_config/windows"
+        "vendor/unicorn-config/windows"
     else
-        "src/uc_config/linux";
+        "vendor/unicorn-config/linux";
     m.addIncludePath(b.path(host_cfg));
     m.addIncludePath(uc.path(b, "glib_compat"));
     m.addIncludePath(uc.path(b, "qemu"));

@@ -40,7 +40,7 @@
 # 编译
 
 - `zig build`：编译到 `zig-out/bin/emu_6250`（默认 Debug，日常使用建议 `zig build -Doptimize=ReleaseFast`，模拟器是解释执行热点，Debug 会明显慢）
-- `zig build run`：一键编译并启动；若 `Rom/fat32.img` 缺失，Linux/macOS 会自动调用 `tools/mksd` 生成（需要 Go 1.26+），Windows 则提示手动以管理员身份运行 `创建SD卡文件系统.bat`
+- `zig build run`：一键编译并启动；若 `Rom/fat32.img` 缺失，会自动调用 `tools/mksd` 生成（需要 Go 1.26+，Linux/macOS 全自动，Windows 会提示手动执行 `cd tools/mksd && go run .`）
 - `zig build test`：跑测试（目前只保证能编过，尚未补测试用例）
 
 # SD 卡镜像（目录 ⇄ 镜像）
@@ -85,10 +85,8 @@ src/
 ├── c.zig              # C 依赖绑定（SDL2 + Unicorn + libc）
 ├── config.zig         # 资源路径与屏幕参数
 ├── defined.zig        # 寄存器地址、命令字与枚举常量
-├── sim.zig            # SIM 卡 T=0 协议栈（ATR / 命令 / 数据）
 ├── net/
 │   └── socket.zig     # TCP 客户端（std.Io.net 实现，无外部依赖；自带回环测试）
-├── my_lib.zig         # memcpy/memset/内存比较
 ├── core/              # 机器主干：不含具体外设
 │   ├── machine.zig    # 地址空间映射 + CPU 状态打印
 │   ├── boot.zig       # 固件启动补丁 + uc_emu_start
@@ -104,7 +102,9 @@ src/
 │   ├── keypad.zig     # 0x81070000：按键矩阵
 │   ├── msdc.zig       # 0x810e0000：SD 命令响应 + 镜像读写
 │   ├── dma.zig        # MSDC / SIM1 / SIM2 三个 DMA 通道
-│   ├── simdev.zig     # SIM1/SIM2 寄存器 → sim.zig 协议层
+│   ├── sim/
+│   │   ├── protocol.zig # SIM 卡 T=0 协议栈（ATR / 命令 / 数据）
+│   │   └── regs.zig     # SIM1/SIM2 寄存器 → protocol.zig
 │   ├── sflash.zig     # 串行 Flash（GPRAM 命令窗口）
 │   ├── gpt.zig        # GPT 计数器
 │   ├── intc.zig       # 中断掩码寄存器
@@ -118,11 +118,15 @@ src/
 │   ├── file.zig       # 固件 / SD 镜像 / Flash 镜像读写与资源路径解析
 │   ├── log.zig        # stdout 日志（受 setvbuf/flush 控制）
 │   └── str.zig        # UTF-16LE → UTF-8
-└── uc_config/         # Unicorn 编译所需的预生成配置头
-vendor/unicorn/        # Unicorn 2.1.4 源码（构建时编入，不链接系统库）
+vendor/
+├── unicorn/           # Unicorn 2.1.4 源码（构建时编入，不链接系统库）
+└── unicorn-config/    # Unicorn 编译所需的预生成配置头（common/linux/windows）
 tools/mksd/            # SD 卡镜像生成器（纯 Go，目录 → MBR+FAT32 镜像）
 Rom/                   # 08000000.bin 固件、fat32.img 镜像、sdcard/ 卡内文件
-docs/                  # 逆向资料与截图
+docs/                  # 逆向资料
+├── reverse/           # 逆向笔记与 C 版源码备份（仅存档，不参与构建）
+├── logs/              # 调试日志
+└── img/               # 截图
 ```
 
 ## 代码组织约定
@@ -139,7 +143,7 @@ docs/                  # 逆向资料与截图
 
 # 说明
 
-- `Rom/` 目录下的 `08000000.bin` 为手机固件导出文件，`fat32.img` 为 SD 卡镜像文件。SD 镜像一般无需手动处理：Linux/macOS 下 `zig build run` 发现缺失会用 `tools/mksd` 自动生成（见下一节）；Windows 下缺失则提示手动生成，双击 `创建SD卡文件系统.bat` 即可（**需以管理员身份运行**，纯内置 `diskpart`+PowerShell、**零安装**，产出 MBR+FAT32 裸镜像到 `Rom/fat32.img`）。
+- `Rom/` 目录下的 `08000000.bin` 为手机固件导出文件，`fat32.img` 为 SD 卡镜像文件。SD 镜像一般无需手动处理：`zig build run` 发现缺失会用 `tools/mksd` 自动生成（见下一节）；Windows 上同样用 `tools/mksd`（纯 Go，不需要管理员权限）。
 
 # 资源路径解析与打包发布
 
